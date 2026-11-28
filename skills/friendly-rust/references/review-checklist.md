@@ -32,6 +32,8 @@ Quick-reference questions for reviewing Rust code. Not every question applies to
 
 - Do function signatures reflect actual ownership needs (owned vs borrowed)?
 - Are there hidden `.clone()` / `.to_string()` inside functions that take references?
+- On hot paths or C/C++ ports, is `.clone()` used to silence borrow conflicts where disjoint field borrows, typed index handles (`Vec`/arena/`slotmap`), SoA, or a two-phase update would avoid copying?
+- Is `Arc<Mutex<T>>` or `Rc<RefCell<T>>` used as a cross-module ownership escape hatch in single-threaded or deterministically scheduled code, or locked inside per-item inner loops?
 - Is `Cow` used only where borrowed-or-owned flexibility is genuinely needed?
 - Does every `Drop` impl only release what the value owns? Moving `T` into a `static`, a registry, a channel, or a thread from `drop` can bypass lifetime bounds (rust-lang/rust#164250). Use an explicit consuming method instead.
 - Does the code rely on lifetime or variance tricks that "surprisingly compile"? Treat that as a design smell, not a proof of safety.
@@ -56,6 +58,7 @@ Quick-reference questions for reviewing Rust code. Not every question applies to
 ## Performance
 
 - Are performance claims backed by benchmarks?
+- Are hot paths (frame ticks, inner loops, C/C++ ports) audited for allocations per iteration (e.g. `dhat` / counting allocator) and lock traffic, rather than treating "compiles + tests green + minimal `unsafe`" as sufficient?
 - Is there premature optimization without profiling evidence?
 - Are there large enum variants that inflate the enum size? (Clippy: `large_enum_variant`)
 - Zero allocation is not zero copy: does the hot path move the same bytes through memory more than once (write to a buffer, then re-read to consume)?

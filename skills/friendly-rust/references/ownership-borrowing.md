@@ -5,6 +5,7 @@ urls:
   - https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html
   - https://doc.rust-lang.org/nomicon/subtyping.html
   - https://github.com/rust-lang/rust/issues/164250
+  - https://docs.rs/slotmap/latest/slotmap/
 ---
 
 # Ownership & Borrowing
@@ -198,6 +199,68 @@ for item in &items {
 
 If mutation is needed per iteration, consider restructuring so only the changing parts are cloned.
 
+## Restructure Ownership Instead of Appeasing the Borrow Checker
+
+When porting pointer-heavy C/C++ code (game engines, pathfinding grids, graphs, state machines) or resolving borrow conflicts on hot paths, the path of least resistance is to silence `rustc` with defensive `.clone()` calls or `Arc<Mutex<T>>` wrappers. The result compiles with little or no `unsafe` and passes unit tests, while multiplying per-frame heap allocations and lock overhead by an order of magnitude.
+
+A borrow conflict on a hot path is a data-layout signal, not a prompt to clone or lock.
+
+### Anti-Pattern: Defensive Clone and Gratuitous `Arc<Mutex<T>>` on a Hot Path
+
+```rust
+// Literal translation of C++ shared pointers / mutable world access:
+// clones the nav grid to read it while mutating units, and locks each unit.
+struct World {
+    nav_grid: NavGrid,
+    units: Vec<Arc<Mutex<Unit>>>,
+}
+
+fn tick(world: &mut World) {
+    let grid_copy = world.nav_grid.clone(); // full heap clone every frame
+    for unit in &world.units {
+        let mut u = unit.lock().unwrap();   // atomic lock traffic per unit
+        u.step(&grid_copy);
+    }
+}
+```
+
+### Positive Patterns: Four Low-Cost Alternatives
+
+Pick the simplest pattern that removes the aliasing conflict:
+
+1. **Split structs / disjoint field borrows.** Borrow read-only context and mutable targets separately instead of taking `&mut World` through a monolithic method.
+
+```rust
+struct World {
+    nav_grid: NavGrid,
+    units: Vec<Unit>,
+}
+
+fn tick(world: &mut World) {
+    // Rust splits borrows across distinct struct fields at zero cost.
+    let grid = &world.nav_grid;
+    for unit in &mut world.units {
+        unit.step(grid);
+    }
+}
+```
+
+2. **Typed index handles into flat storage (`Vec` / arena / `slotmap`).** Replace C++ raw-pointer graphs and `Rc<RefCell<T>>` webs with `Copy` handles indexing contiguous storage. Use `slotmap` (generational indices) when items are inserted and deleted freely so stale handles fail safely instead of aliasing a reused slot.
+
+```rust
+#[derive(Copy, Clone, Eq, PartialEq, Hash)]
+struct UnitId(u32);
+
+struct Unit {
+    target: Option<UnitId>, // Copy handle -- no pointer, no Rc, no lock
+    pos: [f32; 2],
+}
+```
+
+3. **Two-phase update (read-then-apply).** When updating one item requires reading sibling items in the same collection, run a read-only pass that emits small `Copy` commands/deltas into a reused buffer, then apply mutations in a second pass. Avoid cloning the whole collection or wrapping each element in `Mutex`.
+
+4. **Data-oriented layout (SoA / ECS).** When subsystems touch disjoint fields per tick (e.g., movement updates `positions` from `velocities`; combat reads `positions` and writes `health`), store hot fields in parallel arrays so each pass takes disjoint `&[A]` and `&mut [B]` slices with strong cache locality.
+
 ## Lifetime Elision and Explicit Annotations
 
 Rust elides lifetimes in common patterns: single reference parameter, or `&self`/`&mut self` with one other reference. When explicit annotations are needed:
@@ -262,14 +325,23 @@ Safe Rust excludes UB only if the compiler is sound, and rustc has known soundne
 - Write plain code. Do not use lifetime or variance tricks to make borrowck accept a design.
 - If a design compiles but you think it should not, believe your reasoning. Reduce it to a minimal case and run it under Miri or ASan (`RUSTFLAGS=-Zsanitizer=address`, nightly).
 
-## Interior Mutability: Use With Care
+## Interior Mutability and Shared Ownership: Use an Escalation Ladder
 
-`RefCell` and `Cell` allow mutation through shared references, but they shift borrow checking to runtime:
+Interior mutability (`Cell`, `RefCell`, `Mutex`, `RwLock`) shifts borrow checking from compile time to runtime:
 
 - `RefCell` panics on conflicting borrows at runtime.
-- `Mutex` blocks or deadlocks if misused.
+- `Mutex` / `RwLock` adds atomic traffic, blocks, or deadlocks if misused.
+- `Arc<Mutex<T>>` in single-threaded or deterministically ticked code pays heap indirection, atomic refcount churn, and lock overhead purely to dodge compile-time ownership design.
 
-Prefer compile-time `&mut` access whenever possible. Reach for interior mutability only when the ownership structure genuinely prevents exclusive references (e.g., shared state in event-driven or graph-like structures).
+Escalate only as far as the real concurrency and aliasing requirements demand:
+
+| Step | Mechanism | When to use |
+| --- | --- | --- |
+| 1 | Disjoint borrows (`&T`, `&mut U`) | Default for all single-threaded and frame-synchronous code |
+| 2 | Index handles (`Vec` / arena / `slotmap`) or two-phase update | Graphs, entity relationships, C/C++ pointer-graph ports |
+| 3 | `Cell<T>` (for `Copy` types) or scoped `RefCell<T>` | Rare single-threaded shared mutation where restructuring is worse |
+| 4 | Message passing / channels | Cross-thread ownership handoff without shared locks |
+| 5 | `Arc<Mutex<T>>` / `RwLock<T>` | Genuine multi-threaded shared mutable state; keep locks coarse-grained and outside inner loops |
 
 ## Detecting Ownership Smells
 
@@ -277,7 +349,9 @@ Look for these patterns during review:
 
 - `.clone()` / `.to_string()` / `.to_owned()` inside a function that takes `&T` and stores or returns the owned form.
 - `Cow` parameters where `into_owned()` is called unconditionally.
-- Excessive `.clone()` to satisfy the borrow checker -- often signals a design that mixes read and write responsibilities.
+- Excessive `.clone()` to satisfy the borrow checker -- especially cloning large structs or collections on hot paths instead of splitting borrows, using index handles, or applying two-phase updates.
 - Cloning inside loops when borrowing would suffice.
+- `Arc<Mutex<T>>` or `Rc<RefCell<T>>` used to share state across modules in single-threaded or deterministically scheduled code, or locking inside per-item hot loops.
+- Literal C/C++ pointer-graph ports using `Rc<RefCell<T>>` / `Arc<Mutex<T>>` instead of flat storage + typed index handles.
 - `'static` bounds where a shorter lifetime would work.
 - A `Drop` impl that moves `T` out of `self` into a `static`, a registry, a channel, or a spawned thread.

@@ -4,6 +4,7 @@ urls:
   - https://bheisler.github.io/criterion.rs/book/
   - https://doc.rust-lang.org/book/ch13-04-performance.html
   - https://www.databend.com/blog/category-engineering/profile-guided-optimization/
+  - https://docs.rs/dhat/latest/dhat/
 ---
 
 # Performance & Profiling
@@ -177,6 +178,31 @@ fn end_frame(&mut self) -> String {
 
 The consumer takes `impl Iterator<Item = T>` instead of `&[T]`; a test that
 wants the materialized form calls `.collect()` at its own edge.
+
+## Green Builds Are Not a Performance Bar
+
+"Compiles with minimal `unsafe` and passes unit tests" proves functional parity, not idiomatic zero-cost Rust. This trap is common in C/C++ ports and AI-generated migrations: defensive `.clone()` calls and gratuitous `Arc<Mutex<T>>` satisfy `rustc` cleanly while inflating per-frame heap allocations and lock traffic by an order of magnitude.
+
+Audit hot paths (simulation ticks, pathfinding, parsers, packet loops) against concrete structural budgets, not just correctness tests:
+
+- **Assert allocation budgets in tests.** Use `dhat` (`dhat::Alloc` + `dhat::Profiler::builder().testing().build()`) or a counting `#[global_allocator]` to assert zero (or bounded) steady-state allocations per tick/request so defensive clones regress loudly in CI.
+- **Treat allocator and lock frames in hot flamegraphs as architecture bugs.** Seeing `malloc`/`free`, `Arc::drop`, `pthread_mutex_lock`, or `parking_lot` inside an inner loop usually means ownership should be restructured (disjoint borrows, index handles, SoA, or two-phase updates -- see [ownership-borrowing.md](ownership-borrowing.md)), not micro-tuned.
+- **Benchmark ports against the source baseline.** When migrating from C/C++, compare allocations per operation, peak heap, and throughput against the original implementation before declaring parity.
+
+```rust
+// Deterministic allocation-budget test with `dhat` (feature-gated in dev/bench):
+#[cfg(feature = "dhat-heap")]
+#[test]
+fn tick_performs_zero_steady_state_allocations() {
+    let mut world = World::new_benchmark_scene();
+    world.tick(); // warm up one-time buffers
+
+    let _profiler = dhat::Profiler::builder().testing().build();
+    world.tick();
+    let stats = dhat::HeapStats::get();
+    dhat::assert_eq!(stats.total_blocks, 0);
+}
+```
 
 ## Semantic Methods Over Index Arithmetic
 
