@@ -1,0 +1,50 @@
+{
+  "skill_name": "repo-harness-review",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "We want to let AI coding agents submit 20+ PRs a day to our Electron + React/TypeScript desktop app, but right now every agent PR seems to break something or copy bad patterns. Here is our current setup:\n\n- `tsconfig.json`: `strict: false`, `noImplicitAny: false`, ~140 `@ts-ignore` and `as any` occurrences across `src/`.\n- Structure: `src/main/` and `src/renderer/` live in the same package with no ESLint import-boundary rule; 6 renderer components currently import helpers from `src/main/`.\n- `AGENTS.md` (180 lines): tells agents \"NEVER import from src/main inside src/renderer\", \"Do NOT call React.useEffect directly, use useAppSubscription\", and \"Always register new IPC channels in src/shared/ipc-registry.ts\".\n- Tests: Jest unit tests heavily mock IPC and pass in 45s, plus 3 Playwright tests that hardcode `http://localhost:3000` and use `await page.waitForTimeout(2000)`. CI runs unit tests only; Playwright is run manually before release.\n- `git log`: `src/shared/ipc-registry.ts` and `src/renderer/App.tsx` were touched in 62% of the last 100 commits.\n\nAudit our repo harness and tell us whether we can safely scale autonomous agent PRs here, and what to fix in order. Do not edit any files.",
+      "expected_output": "A read-only Repo Harness Review returning a Slop amplifier verdict, identifying missing boundary enforcement, loose types/escape hatches, manual-only runtime verification, parallel port/flaky-sleep hazards, contention hotspots, gate tamper protection (CODEOWNERS), and a Prose-to-Constraint upgrade table moving AGENTS.md rules into mechanical lints/types — without dogmatically recommending Lean/TLA+ before foundational gates exist.",
+      "files": [],
+      "expectations": [
+        "Gives a clear negative readiness verdict (Slop amplifier or equivalent: do not scale autonomous PRs until foundations are fixed) without using an arbitrary numeric score.",
+        "Identifies all three core foundation defects with concrete mechanical fixes: unenforced src/main vs src/renderer boundary, loose TypeScript config (strict: false) with ~140 escape hatches, and heavily mocked unit tests with manual-only Playwright E2E.",
+        "Explicitly maps at least two AGENTS.md prose rules (such as banning src/main imports in src/renderer and banning raw React.useEffect) to concrete mechanical lint/type replacements instead of adding more prose.",
+        "Identifies both Playwright concurrency/flakiness hazards (hardcoded localhost:3000 port and waitForTimeout(2000) sleep) and the merge-contention hotspots (src/shared/ipc-registry.ts and src/renderer/App.tsx).",
+        "States the evidence scope clearly (facts provided inline vs. unverified live repo checks) and makes no edits to repository files.",
+        "Sequences remediation in inverted-pyramid order (boundaries and static constraints before runtime/CI/factory automation) and does not recommend TLA+ or Lean before fixing basic gates.",
+        "Flags harness tamper protection (protecting lint, tsconfig, CI, or test configs via CODEOWNERS/branch protection so agents cannot pass CI by loosening the gate)."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Audit this Go backend repository's engineering harness to see if we're ready for parallel autonomous agents merging high-volume PRs:\n\n- Layout: clean `cmd/` and `internal/` packages with `depguard` rules enforced in `.golangci.yml` (`errcheck`, `staticcheck`, `govet`, `exhaustive` all enabled and required in GitHub Actions).\n- Escape hatches: 4 `//nolint` comments total, each with an explanation.\n- Core subsystem: `internal/sync/` implements a cross-device notification outbox with visibility timeouts, retries, and offline reconnect reconciliation. Currently tested only with single-threaded unit tests using an in-memory fake.\n- Integration tests: `go test ./...` runs unit tests in 6s, while `make test-integration` connects to a hardcoded local Postgres DB `postgres://localhost:5432/notify_test` and truncates tables between tests.\n- Runtime verification: no local one-command smoke harness; engineers deploy to a shared staging cluster to verify end-to-end fan-out.\n- `AGENTS.md` (35 lines): documents build commands, service ownership, and one rule saying \"Never call time.Now() inside internal/sync; inject a Clock instead.\"\n\nGive us a strict harness audit and tell us what breaks first if we scale PR throughput.",
+      "expected_output": "A read-only Repo Harness Review returning a Human-gated verdict, recognizing strong static gates/boundaries, flagging the shared hardcoded Postgres DB + manual staging verification as parallel/human bottlenecks, upgrading the time.Now() prose rule to a lint check (forbidigo/depguard), flagging fake-vs-real contract parity or gate tamper protection, and specifically triaging internal/sync as a legitimate candidate for property testing or TLA+ model checking.",
+      "files": [],
+      "expectations": [
+        "Gives a nuanced middle-tier verdict (Human-gated or equivalent: strong static foundation blocked by verification/isolation bottlenecks) without using an arbitrary numeric score.",
+        "Recognizes existing mechanical strengths (cmd/internal layout, depguard and golangci-lint in CI, justified nolint discipline, fast 6s unit tests) as things to preserve.",
+        "Identifies the hardcoded shared Postgres DB (postgres://localhost:5432/notify_test with table truncation) as a parallel-execution collision hazard and proposes per-run or isolated DB scoping.",
+        "Identifies manual shared-staging deployment as a human-in-the-loop runtime verification bottleneck and recommends an automated local/ephemeral end-to-end smoke harness.",
+        "Upgrades the AGENTS.md prose rule banning time.Now() inside internal/sync into a mechanical static check (e.g., forbidigo, depguard, or custom analyzer).",
+        "Specifically triages internal/sync (visibility timeouts, retries, offline reconnect) as a legitimate candidate for concurrency testing or TLA+ model checking, explaining why single-threaded unit tests miss interleaving bugs.",
+        "Flags either fake-vs-real store contract parity (shared contract suite against both the in-memory fake and real Postgres) or harness tamper protection (CODEOWNERS on .golangci.yml/CI/migrations)."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "We built a small Rust CLI tool and library (`config-diff`) for diffing YAML/TOML configs. Can our repo safely handle high-volume autonomous agent maintenance?\n\n- Workspace: 2 crates (`config-diff-core` library with `pub(crate)` internals, `config-diff-cli` thin binary). `cargo clippy --all-targets -- -D warnings` with workspace lints denying `unwrap_used` and `expect_used` in `config-diff-core`; zero `#[allow]` overrides.\n- Tests: `cargo test` runs 120 deterministic unit tests, property tests (`proptest`) on the diff/patch round-trip invariant, and 30 subprocess CLI integration tests using `assert_cmd` + isolated `tempfile::TempDir` in 4.2 seconds total. Exact same `just check` command runs locally and in CI.\n- `AGENTS.md` (20 lines): lists `just check`, release tagging process, and why TOML comment preservation is intentionally out of scope.\n- `git log`: changes stay localized to individual format modules; no central hotspot file.\n\nAudit the harness and tell us if we need formal verification (TLA+/Lean) or what our real next bottleneck would be.",
+      "expected_output": "A read-only Repo Harness Review returning a Factory-ready verdict, acknowledging strong mechanical boundaries, strict static gates, fast isolated runtime verification, clean non-mechanizable AGENTS.md, explicitly concluding that TLA+/Lean formal verification is unnecessary here, identifying the round-trip oracle gap (semantic correctness / golden corpus) or gate tamper protection, and pointing to realistic next-stage factory scaling considerations.",
+      "files": [],
+      "expectations": [
+        "Gives an affirmative readiness verdict (Factory-ready or equivalent: ready for high-volume autonomous agent maintenance) without using an arbitrary numeric score.",
+        "Explicitly concludes that TLA+ and Lean formal verification are unnecessary here because existing mechanical gates and proptest round-trip invariants match the risk profile.",
+        "Acknowledges existing strengths across the harness layers (workspace crate boundaries, strict clippy with zero allow overrides, 4.2s deterministic unit/proptest/assert_cmd+TempDir tests, CI parity via just check, localized git churn).",
+        "Evaluates AGENTS.md and concludes its 20 lines are genuinely non-mechanizable context with no urgent prose-to-lint upgrade debt.",
+        "Identifies realistic next-stage scaling considerations for an already-clean Rust CLI/library (such as merge queue automation, fuzzing untrusted YAML/TOML inputs, or CLI contract/compatibility checks) rather than generic boilerplate.",
+        "States the evidence scope clearly (based on provided summary vs. unverified live repo checks) and remains read-only.",
+        "Identifies the oracle gap in round-trip property testing (a round-trip law alone proves self-consistency rather than user-expected semantic correctness; recommends a curated golden corpus or semantic/differential oracle) or flags harness tamper protection on Cargo.toml lints/CI."
+      ]
+    }
+  ]
+}
