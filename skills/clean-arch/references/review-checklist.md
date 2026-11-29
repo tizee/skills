@@ -555,7 +555,7 @@ When debugging with inserted log/trace statements:
 
 ## Reporting Heuristics
 
-- Findings first, sorted by severity.
+- Follow the report format in SKILL.md: verdict first, then findings sorted by priority.
 - Tie each finding to a concrete failure mode or change hazard.
 - Prefer "move logic to X layer" over broad rewrite advice.
 - If architecture is mostly sound, say so and highlight the strongest design choices.

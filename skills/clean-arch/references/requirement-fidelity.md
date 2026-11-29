@@ -18,9 +18,9 @@ Before reviewing any code, identify what the change claims to implement. Accepta
 
 **If no requirement source can be located, the change is not fully reviewable.** Do not silently degrade into an architecture-only review:
 
-- Record it as an **Open Question / review blocker**: "Cannot map this change to a stated requirement or user scenario."
+- Record it in the Verdict as missing evidence: "Cannot map this change to a stated requirement or user scenario."
 - Label the review output as **partial (structure-only)**.
-- For non-trivial behavior changes, this alone justifies requesting a description before approval.
+- For a non-trivial behavior change, the verdict can be at best **Merge readiness unverified**; the smallest resolving check is a requirement statement in the PR description.
 
 ### Requirement Reviewability Check
 
@@ -99,5 +99,5 @@ Tests are the evidence chain from requirement to code. Review what the tests *pr
 
 - *Unclear mapping*: "I cannot map this change to a specific requirement or user scenario. Please link the PRD/issue item or describe the user goal and constraints this covers."
 - *Design-level mismatch*: "This is a working implementation, but it fixes a *how* where the requirement states a *what* — future variants of the requirement will require rework. Consider keeping the decision behind a boundary."
-- *Missing scenario*: "The requirement includes scenario X (e.g., cancellation mid-flow); I don't see a code path or test for it. Is it out of scope? If so, please state that explicitly."
+- *Missing scenario*: "The requirement includes scenario X (e.g., cancellation mid-flow); I don't see a code path or test for it. Recommend: implement it, or state it as out of scope in the PR description."
 - *Evidence gap*: "The logic looks right on the nominal path; I can't confirm the boundary/failure behavior required by the acceptance criteria. Please add a test covering that branch."

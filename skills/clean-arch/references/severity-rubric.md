@@ -1,5 +1,7 @@
 # Severity Rubric (P0-P3)
 
+Merge impact: `P0` and `P1` block merge (Fix before merge). `P2` does not block (Fix after merge, or Accept, no fix). `P3` is a nit: no table row and no details block, at most one "Nits" line with three items. If a P3 example below would make the report longer without changing a decision, drop it.
+
 Use production impact, requirement impact, and recoverability, not personal preference. A defect does not need to crash anything to be P0: an unimplemented or silently altered core requirement is a critical failure of the change even when the code runs cleanly.
 
 ## P0: Critical (production unsafe now)
