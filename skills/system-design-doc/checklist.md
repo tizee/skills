@@ -34,6 +34,19 @@ For every decision in the doc, ask "what's the penalty for being wrong?"
 - [ ] Easily-reversible choices ("load more" vs pagination, copy, button placement) are **excluded** — they do not belong in a design doc and waste review cycles.
 - [ ] The doc does not over-specify to the point of being the implementation written early.
 
+## 2a. Technical soundness [both]
+
+See [`design-decisions.md`](design-decisions.md).
+
+- [ ] Load is estimated in numbers (peak QPS, data size, latency budget) before components are chosen. [B]
+- [ ] Every non-default choice (microservices, NoSQL, sharding, gRPC/GraphQL, WebSockets, write-back cache) has a one-sentence reason that names a requirement or a number. [B]
+- [ ] Every mechanism used has its failure-mode countermeasure, or an explicit "accepted because …": retries → idempotency + backoff; cache → invalidation + stampede guard; async replica → read-your-writes + loss window; queue → bounded + backpressure + dead-letter. [both]
+- [ ] No dual write across DB and another system without an outbox or change data capture. [both]
+- [ ] Every remote call has a timeout; no single point of failure is left without a stated reason. [both]
+- [ ] Schema and data-format changes follow expand/contract, and each step can roll back. [B]
+- [ ] Consistency is chosen per data type (CP for money and inventory, AP for feeds and counters), not once for the whole system. [both]
+- [ ] Mechanisms found in code without their countermeasure are listed in Open Questions. [A]
+
 ## 3. Grounding and resilience [both, A-critical]
 
 - [ ] Every structural claim maps to code actually read (Mode A) or a stated decision (Mode B). Nothing asserted that cannot be backed up.
@@ -79,8 +92,8 @@ For every decision in the doc, ask "what's the penalty for being wrong?"
 
 ## 7. Operability and risk [B, include when relevant]
 
-- [ ] **SLOs** stated as measurable, objective targets (uptime, latency percentiles, scale) — not vague ("performant").
-- [ ] **Monitoring / alerting** describes how SLO breaches and other critical events are detected.
+- [ ] **SLOs** stated as measurable, objective targets (uptime, latency percentiles, scale) — not vague ("performant"), with an error budget and what happens when it is spent.
+- [ ] **Monitoring / alerting** describes how SLO breaches and other critical events are detected; alerts fire on user-visible symptoms and each needs an action.
 - [ ] **Security**: threats considered, attack surface, and trust boundaries documented (even "no threats because…" with rationale).
 - [ ] **Privacy**: sensitive data handled, retention, access, and protection (encryption at rest/in transit).
 - [ ] **Legal**: regulatory/contractual/open-source-license considerations addressed where applicable.

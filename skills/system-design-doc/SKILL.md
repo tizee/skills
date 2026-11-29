@@ -11,9 +11,9 @@ description: >-
   X", "draft a design for this feature", "I need a design doc to coordinate this
   work"), or wants design-doc writing principles and a review checklist. Triggers
   on requests to analyze/document a system's internals, plan a new system's
-  design, or review a design doc for completeness. Output follows a house format:
-  prose + ASCII/Unicode/mermaid flowcharts, a key-file index, behavioral
-  contracts, and a BDD scenario table, validated against checklist.md.
+  design, review a design doc, or sanity-check design choices (caching,
+  sharding, queues, retries, APIs, auth). Output: prose + flowcharts, a key-file
+  index, behavioral contracts, and a BDD table, validated against checklist.md.
 ---
 
 # System Design Doc
@@ -33,7 +33,7 @@ Pick the mode from the user's intent. If unclear, ask.
 | Core risk | hallucinating how you *assume* it works | over-specifying (writing the implementation in the design phase) |
 | Deliverable | grounded doc, every claim traceable to `path:symbol` | forward design doc, decisions weighted by cost-of-getting-wrong |
 
-Both modes finish by validating the draft against **[`checklist.md`](checklist.md)** before writing the file.
+Both modes finish by validating the draft against **[`checklist.md`](checklist.md)** before writing the file. **[`design-decisions.md`](design-decisions.md)** holds the technical judgment: defaults with switch conditions, failure-mode pairings, and estimation numbers.
 
 ## When to Use
 
@@ -85,7 +85,9 @@ Use the [reverse-engineering template](#mode-a-template) for section order. Fill
 
 ### A5. Verify grounding
 
-Re-read the draft against the source. For each flowchart node, file-index row, and contract: can you point at the code that proves it? Delete or fix anything you cannot ground, then run [`checklist.md`](checklist.md) and write the file.
+Re-read the draft against the source. For each flowchart node, file-index row, and contract: can you point at the code that proves it? Delete or fix anything you cannot ground.
+
+Then look up each mechanism you found (retries, cache, replicas, queues, dual writes, long-lived connections, ...) in the [failure-mode pairings](design-decisions.md#failure-mode-pairings). If the code has the mechanism but you did not find its countermeasure, record it in Open Questions with the place you looked. Finally run [`checklist.md`](checklist.md) and write the file.
 
 ## Mode B Workflow — Author a new design
 
@@ -102,6 +104,12 @@ Write the **objective** (one sentence), **background** (why now, what problem, p
 ### B3. Make decisions, weighted by cost-of-wrong
 
 For each design decision ask: **what's the penalty for being wrong?** Hard-to-reverse choices (language, storage backend, public interface, trust boundaries) deserve detailed reasoning and an *alternatives considered* note. Easily-reversible choices ("load more" vs pagination) do not belong in the doc — do not burn review cycles on them.
+
+Use [`design-decisions.md`](design-decisions.md) for each decision:
+
+1. **Estimate first.** Turn the load into numbers (QPS at peak, data size, latency budget) with the [estimation table](design-decisions.md#numbers-for-estimation) before you pick components.
+2. **Start from the default.** Every non-default choice gets one sentence that names the requirement or number that forces it. "Scales better" is not a reason.
+3. **Pair every mechanism with its countermeasure.** Each retry, cache, replica, queue, shard, or cross-system write must show the matching row from the failure-mode pairings, or state why the failure is acceptable.
 
 ### B4. Specify the durable surfaces
 
@@ -345,10 +353,11 @@ Rules:
 
 1. **Grounded or gone (Mode A).** Every structural claim maps to code you read. If you cannot cite it, do not assert it — put genuine uncertainty in Open Questions.
 2. **Cost-of-wrong drives depth (Mode B).** Detail the decisions that are expensive to reverse; omit the trivially-reversible ones. Specifying everything is writing the implementation early.
-3. **Contract over implementation.** Lead with what must be true and why. Reference function/field details by pointing at code, not by transcribing them as the backbone — code refactors and transcriptions rot.
-4. **One system/feature, deep.** A focused doc that fully explains one mechanism beats a shallow survey of ten.
-5. **Why before what before how.** Rationale first, then contracts/flow, then mechanism detail.
-6. **Pictures and scenarios are not optional.** A design without a diagram and a BDD table is a draft, not a design doc.
-7. **Honest gaps.** A clearly marked Open Question or Open Issue beats a confident fabrication.
+3. **Defaults until a number forces a change.** Monolith, SQL, REST, scale-up, SSE first. Every mechanism brings a known failure; show its countermeasure.
+4. **Contract over implementation.** Lead with what must be true and why. Reference function/field details by pointing at code, not by transcribing them as the backbone — code refactors and transcriptions rot.
+5. **One system/feature, deep.** A focused doc that fully explains one mechanism beats a shallow survey of ten.
+6. **Why before what before how.** Rationale first, then contracts/flow, then mechanism detail.
+7. **Pictures and scenarios are not optional.** A design without a diagram and a BDD table is a draft, not a design doc.
+8. **Honest gaps.** A clearly marked Open Question or Open Issue beats a confident fabrication.
 
 Validate every doc against **[`checklist.md`](checklist.md)** before finalizing.
