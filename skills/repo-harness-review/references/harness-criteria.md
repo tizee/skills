@@ -41,6 +41,13 @@ structural flaw becomes a template that gets replicated across the codebase.
     caching, unchecked casts, global singletons, tangled lifecycle effects).
   - Red flag: "we stopped doing X, ignore the old files" — agents do not ignore
     old files unless a lint rule forbids X.
+  - **Non-functional quality erosion ("winning the video game")**: Agents are
+    trained to turn red checks green and satisfy immediate functional specs,
+    but reliably erode non-functional properties (duplication, dead code,
+    structural drift, footguns) behind grammatically polished diffs that defeat
+    human visual heuristics. Check whether non-functional invariants (import
+    boundaries, dead code, duplication, complexity) are guarded mechanically
+    rather than left to reviewer vigilance.
 - **Change locality & contention hotspots**:
   - Run a read-only git churn check when git history is present:
     ```bash
@@ -71,6 +78,20 @@ checks that fail fast with actionable messages.
     `expect_used`, `panic` in library/prod code where appropriate).
   - Go: `golangci-lint` with `errcheck`, `staticcheck`, `govet`, `exhaustive`,
     `depguard`.
+- **Small typed kernels & invariant-encoding types (`∀` guarantees)**:
+  - Strict compiler flags are the floor, not the ceiling. Stochastic agents
+    lose track of cross-cutting invariants across long contexts; a small typed
+    kernel gives them millisecond, just-in-time static feedback and enforces
+    universal (`∀`) guarantees across every file they edit.
+  - Check whether core domain, state-machine, and security seams encode
+    invariants in types (unrepresentable illegal states via tagged unions/ADTs,
+    exhaustive matching on closed variants, typed SQL/HTML builders that make
+    injection/XSS a type error, capability or phase tokens preventing
+    out-of-order/escaped use) rather than relying on callers remembering
+    runtime checks.
+  - Check whether type escape hatches (`any`, `unsafe`, `Obj.magic`, unchecked
+    casts) are strictly forbidden inside critical kernels, not merely low on
+    average repo-wide.
 - **Opinionated bans on error-prone APIs**:
   - Does the repo explicitly ban footguns common to its stack? Examples:
     - React/frontend: banning raw `useEffect` (requiring domain wrappers),
@@ -103,16 +124,21 @@ checks that fail fast with actionable messages.
     `pyproject.toml`).
   - Red flag: checks exist only in CI shell inline scripts, or exist locally
     but are optional/non-blocking in CI (`continue-on-error: true`).
-- **Harness tamper protection (protecting the gates themselves)**:
+- **Harness tamper protection & per-path scrutiny tiers (protecting the gates themselves)**:
   - Check `.github/CODEOWNERS` (or equivalent owner rules) for coverage of
     harness-defining files: compiler/type configs (`tsconfig*.json`,
     `pyproject.toml`, `Cargo.toml` `[lints]`), linter configs
     (`eslint.config.*`, `.golangci.yml`, `ruff.toml`), CI workflows
     (`.github/workflows/**`), test harness configs, and `AGENTS.md`.
+  - Check whether critical kernels (auth, money, persistence, schema
+    migrations, concurrency cores) have stricter owner/scrutiny tiers than
+    low-risk leaf modules, so human review attention concentrates where
+    correctness matters most.
   - Why it matters: when an autonomous agent fails the same gate repeatedly,
-    loosening a compiler flag, adding a path to lint-ignore, or skipping a
-    flaky test is the shortest path to green. A gate that the gated agent can
-    silently edit without human review is not a reliable control.
+    loosening a compiler flag, adding a path to lint-ignore, or deleting/weakening
+    a failing test (reward hacking) is the shortest path to green. A gate that
+    the gated agent can silently edit without human review is not a reliable
+    control.
 
 ---
 
@@ -146,6 +172,13 @@ system behavior without a human looking at the screen.
     agent can grep on failure, healthcheck endpoint.
   - CLIs / libraries: end-to-end subprocess tests exercising real binaries,
     golden/snapshot tests, fuzz/property tests.
+  - **Textual behavioral traces / expect tests (dual agent + human payoff)**:
+    Check whether stateful flows, parsers, protocols, compilers, or CLIs emit
+    compact, human-readable plain-text behavioral traces (inline expect tests /
+    golden trace diffs). Plain text closes the agent feedback loop far more
+    reliably than screenshots or opaque pass/fail assertions, and lets human
+    reviewers read *behavioral diffs* alongside code diffs instead of skimming
+    plausible-looking AI code.
   - Red flag: agents can only read code and run heavily mocked unit tests; verifying
     actual behavior requires a human to open a browser, click around, or inspect
     staging.
@@ -165,18 +198,34 @@ system behavior without a human looking at the screen.
       corpus of real inputs alongside round-trip laws.
 - **Risk-tiered higher-assurance verification (triage, not dogma)**:
   - Apply cheaper constraints first (types -> lints -> deterministic unit/E2E
-    tests). Only recommend heavier verification when the repository actually
-    contains the matching risk profile:
+    tests). Agents shift the verification calculus — writing code is cheap,
+    verification is the bottleneck, and agents can shoulder proof/harness
+    drudgery — but heavier tools still only pay off on matching risk zones:
     - **Property-based testing / fuzzing** (Hypothesis, proptest, fast-check,
-      `go test -fuzz`): parsers, serializers, encoders, state reducers,
+      `go test -fuzz`, AFL): parsers, serializers, encoders, state reducers,
       pagination/virtualization math, pricing/accounting calculations.
+    - **Deterministic simulation (library-level & whole-system DST)**:
+      - *Library-level deterministic simulation* (injectable clocks, virtual
+        networks, deterministic service doubles): gives millisecond inner-loop
+        testing of multi-component interactions with zero flakiness.
+      - *Whole-system deterministic simulation testing* (e.g., Antithesis or
+        seeded fault-injection harnesses with rewindable replay): for
+        high-availability distributed/stateful systems to surface unexpected
+        crash, snapshot-recovery, and network-partition combinations no human
+        thought to write a unit test for.
+    - **Differential & reference-equivalence verification**: for performance
+      optimizations, caches, query planners, or backend rewrites — pair a
+      simple, obviously correct reference implementation with differential
+      fuzzing or equivalence proofs ("correct by construction": human defines
+      the clear reference model, agent builds and proves the fast version).
     - **Model checking (TLA+ / TLC)**: concurrent workers, queues/retries with
       visibility timeouts, distributed locks/leases, cross-device/offline sync,
       multi-step sagas/2PC where interleaving and partial failure cause subtle
       bugs.
-    - **Formal proofs (Lean, Kani, Verus)**: high-leverage core algorithms with
-      strict invariants (e.g., list virtualization without flicker/jitter,
-      consensus/scheduling kernels, security/crypto primitives).
+    - **Formal proofs & refinement types (Lean, Rocq, Dafny, Kani, Verus)**:
+      high-leverage core algorithms, memory/ownership kernels, or security/crypto
+      primitives where universal invariants matter and AI assistance makes
+      proof authoring tractable.
   - If the repo is standard CRUD or glue code without these risk zones, say so
     explicitly rather than padding the report with formal-methods advice.
 
@@ -207,11 +256,14 @@ other.
     - Fixed temp paths (`/tmp/myapp.sock`, `/tmp/cache`, repo-external state in
       `~/.config/...`).
     - Shared build/cache directories that corrupt under concurrent writes.
-- **Automated merge path**:
+- **Automated merge path & reviewable change shape**:
   - Inspect CI workflows, branch protection assumptions (where visible in config
     such as `.github/`), and release/deploy hooks.
   - Are tests sharded or fast enough for a merge queue? Does merging rely on
     manual QA gates or manual staging environments?
+  - Does the workflow encourage small, stacked diffs (keeping behavioral blast
+    radius reviewable) and keep disposable AI exploration prototypes separate
+    from production merge paths?
 
 ---
 

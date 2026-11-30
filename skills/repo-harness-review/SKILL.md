@@ -80,22 +80,29 @@ enforced:
   git history is available) for high-contention hotspot files touched by
   unrelated features. Sample representative source files to spot toxic patterns
   that agents will copy.
-- **Layer 2 — Static constraints, escape hatches & gate protection**: Inspect
-  compiler/typecheck strictness, lint rules that ban footgun APIs, diagnostic
-  quality of custom rules, CI enforcement, escape-hatch density (`any`,
-  `@ts-ignore`, `eslint-disable`, `noqa`, `type: ignore`, `#[allow]`,
-  `nolint`), and **harness tamper protection** (whether `CODEOWNERS` or branch
-  protection prevents agents from passing CI by loosening `tsconfig`, lint
-  configs, CI workflows, or test assertions).
-- **Layer 3 — Autonomous verification, oracle strength & observability**:
+- **Layer 2 — Static constraints, typed kernels, escape hatches & gate protection**: Inspect
+  compiler/typecheck strictness, small typed kernels that encode global
+  invariants (unrepresentable illegal states, safe HTML/SQL builders,
+  exhaustiveness), lint rules that ban footgun APIs, diagnostic quality of
+  custom rules, CI enforcement, escape-hatch density (`any`, `@ts-ignore`,
+  `eslint-disable`, `noqa`, `type: ignore`, `#[allow]`, `nolint`), and
+  **harness tamper protection** (whether `CODEOWNERS` or branch protection
+  enforces per-path scrutiny tiers and prevents agents from passing CI by
+  loosening `tsconfig`, lint configs, CI workflows, or test assertions).
+- **Layer 3 — Autonomous verification, oracle strength, behavioral legibility & observability**:
   Inspect test suites, runtime verification harnesses (Playwright, DevTools,
   headless browser, CLI smoke tests, API harnesses, screenshot/log capture),
-  inner-loop speed, flakiness signals (real sleeps, live network calls, shared
-  mutable state), **oracle strength** (whether tests prove user-visible
-  correctness rather than mock-mirroring or tautological self-consistency, and
-  whether fakes share a contract suite with real implementations), and whether
-  high-risk subsystems warrant property tests or formal methods (TLA+ for
-  concurrent/stateful protocols, Lean for core algorithms).
+  **textual behavioral traces / expect tests** (plain-text state or output
+  diffs that both close the agent loop and make behavioral changes legible to
+  human reviewers), inner-loop speed, flakiness signals (real sleeps, live
+  network calls, shared mutable state), **oracle strength** (whether tests
+  prove user-visible correctness rather than mock-mirroring or tautological
+  self-consistency, and whether fakes share a contract suite with real
+  implementations), deterministic simulation (library-level clock/network
+  doubles or whole-system DST for distributed systems), and whether high-risk
+  subsystems warrant property tests, differential/reference-equivalence
+  verification, or formal methods (TLA+ for concurrent/stateful protocols, Lean
+  or Verus/Kani for core algorithms).
 - **Layer 4 — Parallel worktree isolation**: Inspect bootstrap/setup scripts,
   port allocation, database/cache scoping, temp-file paths, and CI merge-queue
   readiness. Ask: if two agents work in sibling worktrees at the same time,
@@ -174,11 +181,13 @@ State `No upgradeable prose rules found` if instruction files are absent or
 already strictly scoped to non-mechanizable context.
 
 ## Verification Maturity & Formal-Methods Triage
-Briefly evaluate whether the agent can verify real runtime behavior (not just
-static code), and identify any specific subsystem that genuinely warrants
-property-based testing, TLA+ (concurrent/stateful protocols), or Lean (core
-algorithmic invariants). Explicitly say `Standard mechanical verification
-suffices` when formal methods would be premature or unnecessary.
+Briefly evaluate whether the agent can verify real runtime behavior (including
+plain-text behavioral traces/expect tests where helpful), and identify any
+specific subsystem that genuinely warrants property-based testing,
+deterministic simulation (library-level or whole-system DST), differential /
+reference-equivalence verification, TLA+ (concurrent/stateful protocols), or
+Lean/Verus (core algorithmic invariants). Explicitly say `Standard mechanical
+verification suffices` when formal methods would be premature or unnecessary.
 
 ## Sequenced Harness Roadmap
 1. **Phase 1 — Stop slop propagation** (boundaries, static bans, escape-hatch caps, gate-config `CODEOWNERS` protection)
@@ -205,6 +214,14 @@ For every finding in P0–P2, include:
 - **Generic platitudes.** "Improve test coverage" or "tighten linting" is
   useless. Name the exact config file, missing rule, hotspot file, or unverified
   runtime surface.
+- **Treating automated AI review as a substitute for human comprehension.**
+  Multi-pass LLM review is useful inside the harness for auditing known
+  anti-patterns across a tree, but human code review exists to maintain shared
+  understanding of critical systems. Because agents optimize to turn red checks
+  green while eroding non-functional quality behind syntactically polished
+  diffs, recommend mechanical gates plus review-legibility aids (expect/trace
+  diffs, small stacked PRs, per-path scrutiny tiers) rather than "add an AI
+  reviewer".
 - **Confusing CLI UX or single-PR code review with harness review.** Stay
   focused on the repository's systemic guardrails and verification loops. When a
   specific subsystem needs deeper work, point to complementary practices (e.g.,
