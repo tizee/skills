@@ -461,6 +461,8 @@ The goal is to decide whether the codebase can operate safely in real production
 - Are business invariants enforced in one authoritative place?
 - Can alternate entrypoints bypass core rules?
 - Are state transitions explicit and validated? (Prefer an enum + explicit transition table over scattered `if` checks — see [common-patterns.md](common-patterns.md).)
+- **Make illegal states unrepresentable**: Can callers construct an invalid combination of fields (e.g., a `status` enum paired with loosely coupled nullable/optional fields, mutually exclusive booleans, or raw primitives carrying unchecked invariants)? Prefer tagged unions / ADTs / construction-validated value objects so illegal combinations fail at compile time or construction instead of needing scattered runtime guards (see [common-patterns.md](common-patterns.md)). *(P1 when invalid combinations can corrupt money, auth, or persisted state; P2 when they force repeated defensive checks across callers.)*
+- **Code for exhaustiveness**: On closed enums or state variants, does a wildcard `default` / `_` branch silently swallow unhandled cases? Prefer exhaustive matching without silent catch-alls so adding a new state forces compile-time (or loud runtime) updates at every call site that must handle it. *(P1 on state transitions, auth, or money; P2 otherwise.)*
 - Are partial writes/side effects possible without compensation?
 
 ### Failure Handling
@@ -631,7 +633,7 @@ AI-generated code has characteristic failure modes distinct from human code smel
 | Smell | Detection Rule | Quick Fix |
 |-------|---------------|-----------|
 | Switch Statements | Complex switch/if-else on type | Replace with Polymorphism |
-| Temporary Field | Fields null in most states | Extract Class |
+| Temporary Field | Fields null in most states | Split into tagged union / state variants (or Extract Class) |
 | Refused Bequest | Subclass ignores inheritance | Replace with Delegation |
 
 ### Change Preventers

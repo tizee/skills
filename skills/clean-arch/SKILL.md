@@ -69,6 +69,7 @@ changeability and correctness, not by taste.
 | SLAP | One abstraction level per function | Does one function mix policy with low-level detail? |
 | OCP | Extend without editing | Does a new variant need edits in many existing branches? |
 | Naming | Names carry intent | Can a reader infer responsibility without opening the body? |
+| Illegal states unrepresentable | Encode invariants in types, not only runtime guards | Can callers construct invalid field combinations, or do wildcards silently swallow new enum cases? |
 
 DRY and KISS pull against each other: deduplication that creates a confusing
 abstraction violates KISS. Flag duplication only when it splits one piece of
@@ -122,7 +123,7 @@ knowledge, not when two blocks only look alike.
 | KISS, DRY/PIE/SLAP, orthogonality, reversibility, risk laws | [review-checklist.md](references/review-checklist.md) (middle) |
 | Production robustness, security and trust boundaries, test validity, AI-generated code smells, code smell table | [review-checklist.md](references/review-checklist.md) (second half) |
 | Function- and statement-level details while walking the diff; concurrency | [code-construction-rules.md](references/code-construction-rules.md) |
-| A concrete fix shape or decision table (dependency inversion, God class, transition table, persistence seam) | [common-patterns.md](references/common-patterns.md) |
+| A concrete fix shape or decision table (dependency inversion, God class, typed state variants, transition table, persistence seam) | [common-patterns.md](references/common-patterns.md) |
 
 `review-checklist.md` has a table of contents; read the sections you need.
 

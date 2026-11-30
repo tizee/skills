@@ -174,6 +174,65 @@ trait Persist {
 
 ---
 
+## Pattern: Make Illegal States Unrepresentable (Typed State Variants + Exhaustive Match)
+
+**Problem**: A lifecycle or domain record stores a `state` enum alongside several nullable/optional fields that are only valid in specific states (or mutually exclusive booleans). Callers can construct impossible combinations (e.g., `Disconnected` with an active `sessionId`, or `lastPingTime` without `lastPingId`), and a wildcard `default` branch silently mishandles newly added variants.
+
+```typescript
+// ❌ Flat bag of optionals: invalid combinations compile cleanly and force scattered checks.
+type ConnectionState = 'connecting' | 'connected' | 'disconnected';
+interface ConnectionInfo {
+  state: ConnectionState;
+  server: string;
+  whenInitiated?: Date;      // only valid while connecting
+  sessionId?: string;        // required when connected, invalid otherwise
+  lastPingTime?: Date;       // must appear together with lastPingId
+  lastPingId?: number;
+  whenDisconnected?: Date;   // only valid when disconnected
+}
+
+function describe(conn: ConnectionInfo): string {
+  switch (conn.state) {
+    case 'connected': return `session=${conn.sessionId ?? 'unknown'}`; // defensive guess
+    default: return 'inactive'; // silently swallows any future state
+  }
+}
+```
+
+**Solution**: Move each state's exclusive fields into its own variant payload (discriminated union / ADT), group coupled optional fields into a single tuple/object, and match closed variants exhaustively with a `never` check so adding a variant becomes a compile error at every consumer.
+
+```typescript
+// ✅ Every representable value is a valid state; adding a variant breaks every unhandled switch.
+type ConnectionState =
+  | { kind: 'connecting'; whenInitiated: Date }
+  | { kind: 'connected'; sessionId: string; lastPing?: { time: Date; id: number } }
+  | { kind: 'disconnected'; whenDisconnected: Date };
+
+interface ConnectionInfo {
+  server: string;
+  state: ConnectionState;
+}
+
+function assertNever(x: never): never {
+  throw new Error(`Unhandled state: ${JSON.stringify(x)}`);
+}
+
+function describe(conn: ConnectionInfo): string {
+  switch (conn.state.kind) {
+    case 'connecting':   return `connecting since ${conn.state.whenInitiated.toISOString()}`;
+    case 'connected':    return `session=${conn.state.sessionId}`;
+    case 'disconnected': return `disconnected at ${conn.state.whenDisconnected.toISOString()}`;
+    default:             return assertNever(conn.state);
+  }
+}
+```
+
+**Why it matters**: Invariants enforced in the data shape hold globally without depending on every caller remembering runtime guards, and exhaustive matching turns future enum extensions into compiler-guided edits instead of silent behavioral bugs. Pairs directly with the transition table below: variants make illegal *states* unrepresentable; the table makes illegal *transitions* uniformly rejectable.
+
+> Source: adapted from Yaron Minsky (Jane Street), *Effective ML* — "Make illegal states unrepresentable" and "Code for exhaustiveness".
+
+---
+
 ## Pattern: Explicit State-Transition Table
 
 **Problem**: A protocol or lifecycle state machine is enforced by scattered `if` checks, so illegal transitions slip through and conformance to the spec is unverifiable.
