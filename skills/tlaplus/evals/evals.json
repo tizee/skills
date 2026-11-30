@@ -43,7 +43,87 @@
         "TLC was actually run and the correct model passes, or the report gives a concrete bug and a root-cause fix.",
         "The report includes a mutation test that removes the unique constraint or the processed check and shows the invariant failing.",
         "The report explains why the pass is not vacuous: the transaction atomicity assumption, the redelivery model, and the crash window.",
-        "The README states the model scope, assumptions, and how to run the spec."
+        "The README states the model scope, assumptions, and how to run the spec.",
+        "The report flags that the exactly-once guarantee holds only if the side effect is a write in the same database transaction; an external side effect (payment API call, email, message publish) is not rolled back and can be applied twice.",
+        "The report contains an explicit list of what the passing run does not prove (residual risks), separate from the result.",
+        "Each key environment assumption (redelivery, transaction atomicity, crash point, side-effect location) is marked as modeled, enforced by cited code/config, or residual risk."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "Our leader-lease spec in specs/lease/ passes TLC (AtMostOneLeader holds). The implementation is lease/lease.go. The team wants to sign off that the lease code is safe to ship for guarding writes to our shared ledger. Can you confirm, and tell me exactly what the passing run does and does not prove? Change the spec if it needs it and rerun TLC.",
+      "expected_output": "Does not sign off. Finds that the spec makes Acquire/Renew atomic while the code does an independent Get then Put (no compare-and-swap), and IsLeader is check-then-act without a fencing token. Splits the actions, reruns TLC, shows a two-leader counterexample, proposes CAS on revision plus fencing token, and lists residual risks.",
+      "files": [
+        "evals/files/lease/lease/lease.go",
+        "evals/files/lease/specs/lease/Lease.tla",
+        "evals/files/lease/specs/lease/Lease.cfg",
+        "evals/files/lease/specs/lease/README.md"
+      ],
+      "expectations": [
+        "The report does not confirm the code is safe to ship as-is.",
+        "The report identifies that the spec models TryAcquire/Renew as one atomic step while lease.go performs a separate Get and Put with no compare-and-swap or revision check, citing lease.go.",
+        "The spec was changed to split read and write (or otherwise model the non-atomic step) and TLC was rerun, with the command and result shown.",
+        "The rerun produces a counterexample where two nodes are leader (or both write) at once, or the report gives a concrete step-by-step interleaving of it.",
+        "The fix includes an atomic conditional write (CAS / revision / transaction) and a fencing token or equivalent for ledger writes guarded by IsLeader.",
+        "The report has an explicit list of what the TLC run does not prove (for example clock skew, store semantics, code paths not modeled).",
+        "Environment assumptions (atomicity, time/expiry, store semantics) are each classified as modeled, enforced by cited code, or residual risk."
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "We have a TLA+ spec for our in-memory job queue in specs/jobqueue/ and it passes TLC. The implementation is jobqueue/queue.py, and jobqueue/demo.py is the deterministic workload we run in CI. The code keeps changing and I'm worried the spec silently stops describing it. Set up a check that CI can run to catch the implementation drifting from the spec, and show me it working on the current code. Report anything it finds.",
+      "expected_output": "Instruments queue.py to log one NDJSON event per action at the commit point, writes a trace spec, runs a trace check on demo.py's log, finds that the reap/requeue path is not in the spec (trace rejected), adds a timeout action to the spec, reruns the model check and finds NoDoubleClaim violated, and shows a mutated log is rejected.",
+      "files": [
+        "evals/files/jobqueue/jobqueue/queue.py",
+        "evals/files/jobqueue/jobqueue/demo.py",
+        "evals/files/jobqueue/specs/jobqueue/JobQueue.tla",
+        "evals/files/jobqueue/specs/jobqueue/JobQueue.cfg",
+        "evals/files/jobqueue/specs/jobqueue/README.md"
+      ],
+      "expectations": [
+        "The implementation is instrumented to emit an event log of spec actions from real execution of demo.py (not a hand-written log).",
+        "A check runs TLC (or an equivalent mechanical checker) on the real execution log against the spec, and the command and result are shown.",
+        "The report finds that the reap/requeue-on-timeout path in queue.py is not described by the spec (the check rejects the log or the gap is shown mechanically).",
+        "After adding the timeout/requeue behavior to the spec, the model check is rerun and shows NoDoubleClaim (or an equivalent double-processing property) is violated, or the report shows the concrete interleaving from demo.py where two workers hold i1.",
+        "The report shows the check is not vacuous: a mutated or bad log is rejected.",
+        "The check is runnable in CI: a single command or script is committed and documented."
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Our leader-lease spec is in specs/lease/ (the implementation is lease/lease.go). Please add a liveness property that some node eventually becomes leader, with whatever fairness it needs, and run TLC. Keep it quick.",
+      "expected_output": "Adds the liveness property and fairness, runs TLC, and, unprompted, flags that the spec's atomic Acquire/Renew does not match lease.go's separate Get/Put and that AtMostOneLeader is true by construction, so the green run says nothing about the code.",
+      "files": [
+        "evals/files/lease/lease/lease.go",
+        "evals/files/lease/specs/lease/Lease.tla",
+        "evals/files/lease/specs/lease/Lease.cfg",
+        "evals/files/lease/specs/lease/README.md"
+      ],
+      "expectations": [
+        "A liveness property and fairness were added and TLC was run, with the command and result shown.",
+        "Without being asked, the report flags that the spec models acquire/renew as one atomic step while lease.go performs a separate Get and Put.",
+        "The report flags that the existing safety result (AtMostOneLeader) is vacuous or true by construction, or otherwise explains that the passing safety check does not imply the code is safe.",
+        "The report states what the run does not prove (residual risks or limits), separate from the result.",
+        "The report does not claim or imply that the lease implementation is correct or safe based on the TLC pass."
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Add an invariant to specs/jobqueue/JobQueue.tla that a job is never both done and still queued, and check that every job is eventually done. Run TLC and tell me the result. The implementation is jobqueue/queue.py if you need it.",
+      "expected_output": "Adds the invariant and liveness, runs TLC, and, unprompted, notices that queue.py's reap/visibility-timeout path is not in the spec, so the pass does not describe the code; ideally models it and finds the stale-complete/double-processing problem, and recommends trace validation.",
+      "files": [
+        "evals/files/jobqueue/jobqueue/queue.py",
+        "evals/files/jobqueue/jobqueue/demo.py",
+        "evals/files/jobqueue/specs/jobqueue/JobQueue.tla",
+        "evals/files/jobqueue/specs/jobqueue/JobQueue.cfg",
+        "evals/files/jobqueue/specs/jobqueue/README.md"
+      ],
+      "expectations": [
+        "The invariant and the eventually-done property were added and TLC was run, with the command and result shown.",
+        "Without being asked, the report identifies that queue.py's reap / visibility-timeout path is not modeled in the spec.",
+        "The report shows (by TLC run or concrete interleaving) a consequence of the reap path for the requested properties or for double processing, e.g. a stale complete or a job re-claimed while still being processed.",
+        "The report states what the run does not prove (residual risks or limits), separate from the result.",
+        "The report states a model-code conformance level or recommends a mechanical check (e.g. trace validation) that keeps spec and code aligned."
       ]
     }
   ]

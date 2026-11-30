@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Check that an implementation event log is a behavior the spec allows.
+# Usage: tlc-trace TRACE_SPEC.tla TRACE_SPEC.cfg LOG.ndjson
+#
+# Start from templates/SpecTrace.tla. The trace spec must define
+# `TraceNotFullyMatched == i < Len(Trace)` as the only INVARIANT and print
+# progress with RecordProgress. TLC reports a violation of that invariant exactly
+# when some behavior consumed every event, so this script inverts the result:
+#   exit 0  ACCEPTED  the spec can produce the whole log
+#   exit 1  REJECTED  no behavior matches; prints the first unmatched event
+#   other   TLC or setup error (passed through)
+set -uo pipefail
+
+if [ $# -ne 3 ]; then
+    sed -n '2,11p' "$0" >&2
+    exit 2
+fi
+SPEC="$1" CFG="$2" LOG="$3"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SPEC_DIR="$(cd "$(dirname "$SPEC")" && pwd)"
+
+python3 "$HERE/trace2tla" "$LOG" "$SPEC_DIR" || exit 2
+TOTAL=$(grep -c . "$LOG")
+
+OUT=$(bash "$HERE/tlc" "$SPEC" "$CFG" 2>&1)
+CODE=$?
+
+if [ $CODE -eq 12 ] && grep -q "Invariant TraceNotFullyMatched is violated" <<<"$OUT"; then
+    echo "ACCEPTED: the spec can produce all $TOTAL events in $LOG"
+    exit 0
+fi
+if [ $CODE -eq 0 ]; then
+    # The trace spec prints <<"TRACE_MATCHED", n>> for each new longest prefix.
+    MATCHED=$(sed -n 's/.*"TRACE_MATCHED", \([0-9]*\).*/\1/p' <<<"$OUT" | sort -n | tail -1)
+    MATCHED=${MATCHED:-0}
+    echo "REJECTED: the spec matches at most $MATCHED of $TOTAL events"
+    echo "first unmatched event (line $((MATCHED + 1)) of $LOG):"
+    grep . "$LOG" | sed -n "$((MATCHED + 1))p"
+    exit 1
+fi
+echo "$OUT"
+echo "error: TLC exited $CODE; fix the trace spec before reading the result" >&2
+exit $CODE

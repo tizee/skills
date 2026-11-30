@@ -80,6 +80,13 @@ you trust a green run or explain a red one.
   review changes, keep it green, update it with the design.
 - **No assumptions section.** Readers cannot tell what the spec proves. State
   the failure model, the bounds, and what is deliberately omitted.
+- **Friendlier environment than production.** The model delivers messages
+  exactly once, makes a read-modify-write atomic, or starts counters at zero,
+  and the code does not. Run the environment assumption audit in `SKILL.md`.
+- **No conformance check.** The mapping table was right when written. Use
+  trace validation (`references/conformance.md`) to detect drift.
+- **Loose trace matching.** A `Matches` disjunct that does not pin the logged
+  arguments accepts any log. Mutate a log line and confirm `REJECTED`.
 
 ## Misreading the result
 

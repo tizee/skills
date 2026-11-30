@@ -1,6 +1,6 @@
 ---
 name: tlaplus
-description: Model-check concurrent, stateful, and failure-prone designs with TLA+ and TLC. Use whenever the user mentions TLA+, TLC, formal verification, model checking, invariants, liveness, race conditions, distributed protocols, retries, timeouts, queues, idempotency, or cross-device sync, or asks to prove that a design cannot lose, duplicate, or reorder messages. Also use proactively when changing code that coordinates concurrent workers, background jobs, caches, leases, or multi-step workflows, even if the user does not ask for a spec -- a small TLA+ model often finds the bug faster than another round of tests. Do not use for pure algorithm proofs (use Lean) or simple sequential code.
+description: Model-check concurrent, stateful, and failure-prone designs with TLA+ and TLC. Use whenever the user mentions TLA+, TLC, formal verification, model checking, invariants, liveness, race conditions, distributed protocols, retries, timeouts, queues, idempotency, or cross-device sync, or asks to prove that a design cannot lose, duplicate, or reorder messages. Also use to review whether an existing spec still matches the code, to audit what a passing model really assumes, or to set up trace validation between a spec and the implementation. Also use proactively when changing code that coordinates concurrent workers, background jobs, caches, leases, or multi-step workflows, even if the user does not ask for a spec -- a small TLA+ model often finds the bug faster than another round of tests. Do not use for pure algorithm proofs (use Lean) or simple sequential code.
 ---
 
 # TLA+ model checking
@@ -62,7 +62,7 @@ Model the protocol, not the code.
 - **Constants**: start with 2-3 nodes and 1-2 items. Small scopes find shallow bugs quickly.
 - **TypeOK**: always add it. It catches modeling mistakes such as a variable becoming the wrong shape.
 
-Atomicity is a modeling decision. If you merge "claim" and "remove from queue" into one action, you hide the race between them. Model the real commit point, not the operation you wish were atomic.
+Atomicity is a modeling decision. If you merge "claim" and "remove from queue" into one action, you hide the race between them. Model the real commit point, not the operation you wish were atomic. When code is available, read it to find the commit points; do not take the user's prose description of atomicity on trust.
 
 ### Step 2: Write properties before running
 
@@ -122,8 +122,31 @@ A passing TLC run proves only that the model satisfies the properties under the 
 - **Mutation test**: remove the guard, dedupe check, or fencing token and rerun. If the property still passes, the property is vacuous or the model never exercises the bug. Restore the mutation after the test.
 - **Coverage probe**: add a temporary invariant that is the negation of "all interesting behaviors were reached" (duplicate delivery, crash inside the transaction, the skip path). Run TLC; a violation is the good outcome. Remove the probe before the final run.
 - **Coverage**: every action fired; the state count is more than 1; the search depth is plausible. A one-state model proves nothing.
-- **Assumptions**: constants are bounded, fairness is intentional, and `CHECK_DEADLOCK` matches the design. Document each assumption in the README.
+- **Assumptions**: constants are bounded, fairness is intentional, and `CHECK_DEADLOCK` matches the design. Run the environment assumption audit below.
 - **Abstraction**: the bug you fear must be representable. If the model cannot express the bad interleaving, it cannot find it.
+
+#### Environment assumption audit
+
+Published formal-verification failures (https://formalverification.fail/) rarely come from the checker. They come from a spec that says the wrong thing, from an environment assumption the real system breaks, or from unverified code next to the verified part. A model that is friendlier than production passes for the wrong reason. Check each row against the code or the configuration, not against the design doc:
+
+| Class | Ask | Example failure |
+| --- | --- | --- |
+| Delivery | Can messages be lost, duplicated, reordered, or delayed past a timeout? | Chapar assumed reliable delivery; duplicate packets broke causal order |
+| Atomicity | Is each action one atomic step in code? Look for read-then-write across an `await`, a released lock, a goroutine, or two transactions | HashiCorp Raft model assumed atomic steps; concurrent heartbeats diverged |
+| Initial state and carryover | Does the code start where `Init` starts? Counters, sessions, caches, or leases carried across a handshake, restart, or failover | SSH Terrapin: the proof assumed sequence counters start at zero |
+| Crash and persistence | What survives a crash? Unflushed writes, partial writes, restart from a stale snapshot | FSCQ: the proved spec allowed an old file length after sync |
+| Time | Timeouts, clock skew, a GC pause while a lease holder still acts | Common: a paused lease holder writes after its lease expired |
+| Configuration and scale | Membership change mid-protocol; production config outside the model's constants or options | seL4 crashed in configurations the proof did not cover |
+| Unmodeled neighbors | Wrappers, SDK retries, broker redelivery, the database isolation level actually configured | Yxv6: the bug was in the unverified FUSE wrapper |
+| Property intent | Does each property say what the user means, and can it fail? | A proof checked `+` where the code used `*`; a rule that was vacuously true |
+
+Give every row one status:
+
+- **Modeled**: name the action or constant that represents it.
+- **Enforced**: cite the code or config (`path:line`) that makes the assumption true.
+- **Residual risk**: neither. Put it in the report's "What this does not prove" list.
+
+There is no "unknown". Missing evidence is residual risk. If a row turns up a behavior the model forbids but the code allows, add it to the model and rerun before you report a pass.
 
 Simulation is not exhaustive and does not stop at `--depth`; it keeps generating traces until it is interrupted or reaches coverage. It is useful for safety traces, not for liveness proofs. Always pair it with `--timeout` when you want a quick look. For an exhaustive search with a bound, add a state `CONSTRAINT` to the `.cfg` (for example, `CONSTRAINT DepthBound` with `DepthBound == clock < 8`). State the bound in the README.
 
@@ -132,7 +155,8 @@ Simulation is not exhaustive and does not stop at `--depth`; it keeps generating
 - Fix the root cause in code, not only in the spec.
 - Add a regression test that reproduces the interleaving: two workers, a pause between claim and complete, a timeout, a reconnect.
 - If the fix changes the design, update the spec first, then the code. Keep them in sync.
-- Record the mapping in the README: action -> code function, invariant -> database constraint or test.
+- Record the mapping in the README: action -> code function and commit point, invariant -> database constraint or test.
+- Choose a conformance level and state it in the report: mapping table only, regression test, trace validation, or runtime invariants. A mapping table is a claim; only trace validation checks that real executions are behaviors of the spec. When the spec passes and the team will rely on it, set up trace validation: log one NDJSON event per action at its commit point, copy `templates/SpecTrace.tla`, and run `bash scripts/tlc-trace SpecTrace.tla SpecTrace.cfg run.ndjson` (exit 0 accepted, 1 rejected). Then mutate one log line and show it is rejected. Read `references/conformance.md` for the steps and traps.
 
 ### Step 7: Commit the spec with the code
 
@@ -152,9 +176,11 @@ The README must state:
 - state variables and actions, mapped to code
 - safety and liveness properties
 - how to run the spec
+- the environment assumption audit table
 - results: pass or counterexample, state counts, depth
 - findings and code changes
-- known limits
+- the conformance level reached
+- what this does not prove: residual risks and silent assumptions
 
 Run the spec in CI with small constants. A spec that is not executed is documentation, and documentation rots. If the full state space is too large, add a state `CONSTRAINT` to the `.cfg` and state the bound; run the deeper search locally.
 
@@ -189,7 +215,7 @@ This is the shape of a useful result: a short trace, a named interleaving, and a
 
 ## Verification discipline
 
-- **A green run is not a proof of the code.** It is a proof of the model, under the model's assumptions. State those assumptions.
+- **A green run is not a proof of the code.** It is a proof of the model, under the model's assumptions. State those assumptions, and end every report with what the run does not prove.
 - **Do not weaken an invariant to get green.** That is the formal-verification equivalent of deleting a failing test. If the invariant is wrong, explain why and change it deliberately.
 - **Spend effort on verification, not generation.** Budget time to run TLC, read traces, mutate the model, and map findings back. A spec that is written but never run is prose.
 - **Make the verification executable.** The script, the config, and the CI command are part of the deliverable. A reviewer must be able to rerun the result.
@@ -206,7 +232,7 @@ This is the shape of a useful result: a short trace, a named interleaving, and a
 | Can two leaders be active at once? | TLA+ / TLC |
 | Is this pure algorithm correct for all inputs? | Lean, Coq, or property tests |
 | Is this data structure's invariant preserved? | Lean or property tests |
-| Does this implementation match the design? | Refinement plus tests, or runtime checks |
+| Does this implementation match the design? | Trace validation (`scripts/tlc-trace`), regression tests, runtime checks |
 
 Read `references/triage.md` for the full decision table. Do not use TLA+ to prove a sorting algorithm; do not use Lean to find a lease-renewal race.
 
@@ -218,5 +244,6 @@ Read `references/triage.md` for the full decision table. Do not use TLA+ to prov
 | `references/patterns.md` | You need a starting shape for queues, retries, fan-out, leases, caches, or sagas |
 | `references/pitfalls.md` | A run is slow, green but suspicious, or the trace is hard to interpret |
 | `references/triage.md` | You are unsure whether TLA+, Lean, tests, or runtime checks fit |
+| `references/conformance.md` | You need to connect a spec to running code, set up trace validation, or review whether an existing spec still matches the code |
 
-Templates live in `templates/`. Copy `templates/Spec.tla` and `templates/Spec.cfg` to start a new spec, then replace the example actions. Copy `templates/README.md` for the spec report.
+Templates live in `templates/`. Copy `templates/Spec.tla` and `templates/Spec.cfg` to start a new spec, then replace the example actions. Copy `templates/SpecTrace.tla` and `templates/SpecTrace.cfg` for trace validation. Copy `templates/README.md` for the spec report.

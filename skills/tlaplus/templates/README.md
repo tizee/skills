@@ -10,13 +10,29 @@ One sentence. Name the bug class, not the feature.
 - Failure model: crash, timeout, duplicate delivery, reorder, partition, clock skew.
 - What is deliberately not modeled, and why.
 
+### Environment assumption audit
+
+Check each row against code or config. Status is Modeled, Enforced, or
+Residual risk. Missing evidence is residual risk.
+
+| Class | Assumption in this model | Status | Evidence |
+| --- | --- | --- | --- |
+| Delivery | | | |
+| Atomicity | | | `src/...:line` |
+| Initial state and carryover | | | |
+| Crash and persistence | | | |
+| Time | | | |
+| Configuration and scale | | | |
+| Unmodeled neighbors | | | |
+| Property intent | | | mutation that makes it fail |
+
 ## Model
 
-| Action | Code | Notes |
-| --- | --- | --- |
-| `Init` | | |
-| `Claim` | `src/...` | |
-| `Complete` | `src/...` | |
+| Action | Code | Commit point | Notes |
+| --- | --- | --- | --- |
+| `Init` | | | |
+| `Claim` | `src/...` | lock, transaction, or write that makes it visible | |
+| `Complete` | `src/...` | | |
 
 ## Properties
 
@@ -46,8 +62,23 @@ bash <skill-dir>/scripts/tlc <Feature>.tla
 - Regression test added.
 - Design or constraint changed.
 
-## Limits
+## Conformance
+
+Level reached: mapping table / regression test / trace validation / runtime
+invariants.
+
+```bash
+# Trace validation, if set up
+bash <skill-dir>/scripts/tlc-trace <Feature>Trace.tla <Feature>Trace.cfg run.ndjson
+```
+
+- Logs checked and result (ACCEPTED / REJECTED).
+- Mutated log that is REJECTED, to show the check is not vacuous.
+- Silent (unlogged) actions, if any.
+
+## What this does not prove
 
 - Bounded constants or bounded search depth.
-- Assumptions that the code does not enforce.
+- Every audit row marked Residual risk.
+- Code paths not covered by the conformance level above.
 - Follow-up models that are still needed.
