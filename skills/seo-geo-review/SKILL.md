@@ -1,6 +1,6 @@
 ---
 name: seo-geo-review
-description: Audit a website's source repository or live URLs for Google Search SEO and Generative AI Search (GEO/AEO) readiness. Grounded in Google's official Search Essentials, SEO Starter Guide, and AI Optimization Guide. Use whenever the user asks to review, audit, or improve a site's SEO, GEO, AEO, Google Search visibility, AI Overviews / AI Mode presence, content quality, technical structure (SSR, canonical, hreflang, sitemap, robots, JSON-LD), or asks whether tactics like llms.txt, chunking, or schema are worth doing — even if they only say "improve my website for Google/AI search" or share a URL or repo.
+description: Audit a website's source repository or live URLs for Google Search SEO and Generative AI Search (GEO/AEO) readiness. Grounded in Google's official Search Essentials, SEO Starter Guide, and AI Optimization Guide, plus empirical rollout and indexation-hygiene heuristics. Use whenever the user asks to review, audit, or improve a site's SEO, GEO, AEO, Google Search visibility, AI Overviews / AI Mode presence, content quality, programmatic SEO rollout pacing, technical structure (SSR, canonical, hreflang, sitemap, robots, JSON-LD), or asks whether tactics like llms.txt, chunking, or schema are worth doing — even if they only say "improve my website for Google/AI search" or share a URL or repo.
 ---
 
 # SEO & GEO Review
@@ -30,12 +30,12 @@ Also note any legitimate commercial or privacy boundaries (for example, B2B supp
 Read [references/google-seo-geo-criteria.md](references/google-seo-geo-criteria.md) and assess the relevant dimensions — skip checks that do not apply to this site type:
 
 1. **Non-Commodity Content & People-First Value (highest leverage)** — Does the site offer first-hand experience, original measurements/photos, real trade-offs, selection logic, and verifiable facts, or does it rely on generic "7 tips" listicles, thin product blurbs, stale news reprints, and placeholder/unfinished notices?
-2. **GEO Mythbusting & Spam-Policy Guardrails** — Is effort or budget wasted on `llms.txt`, artificial paragraph chunking, or schema bloat? Worse, does the site generate scaled query-fan-out doorway pages or inauthentic mentions that risk Google's Scaled Content Abuse spam policy?
-3. **Technical Structure, Crawlability & Duplication** — Are primary pages indexable in initial HTML, free of conflicting canonical/hreflang signals (especially on filtered `?param=` or localized routes), backed by clean `robots.txt` + `sitemap.xml`, and fast on mobile/desktop?
+2. **GEO Mythbusting, Spam Guardrails & Rollout Pacing** — Is effort wasted on `llms.txt`, artificial paragraph chunking, or schema bloat? Does the site generate scaled query-fan-out doorway pages or plan to bulk-publish/index large batches of programmatic/data pages at once? Always distinguish **Google official policy** (Scaled Content Abuse, wave-based core/spam updates) from **empirical rollout heuristics** (drip-feeding small high-intent batches reduces launch-spike risk on Google, but never rescues thin content).
+3. **Technical Structure, Crawlability & Indexation Hygiene** — Are primary pages indexable in initial HTML, free of conflicting canonical/hreflang signals (especially on filtered `?param=` or localized routes), backed by clean `robots.txt` + `sitemap.xml`, and free of index bloat (leaked draft slugs returning `200`, empty category/filter pages indexed, or low-intent utility pages cluttering the sitemap)?
 4. **Entity Consistency, Media & Structured Data** — Are brand/local/product facts consistent across copy, `<title>`, `<meta>`, and JSON-LD? Do images have real `alt` text, explicit dimensions, and priority hints without broken assets or dev disclaimers?
 5. **Agentic & Buyer UX** — Can both humans and browser agents parse comparison tables, navigate semantic landmarks, and complete key actions (enquiry, quote, search) cleanly?
 
-Every claim must come from code or fetched responses you actually inspected. Do not fabricate missing pages, metrics, or live traffic results.
+Every claim must come from code or fetched responses you actually inspected. Do not fabricate missing pages, metrics, or live traffic results. When recommending rollout pacing or batch indexing, label it explicitly as empirical practitioner guidance rather than an official Google ranking rule.
 
 ### 3. Write the review
 
@@ -51,7 +51,7 @@ Use this exact report structure, ordered by impact so the owner knows what to fi
 ## Priority Findings
 
 ### P0 — Indexing, Policy, or Trust Blockers
-Issues that block crawling/indexing, will break indexing on deploy (e.g. unguarded `localhost` canonical defaults), trigger spam-policy risk (e.g. scaled thin pages, empty 200 templates in sitemap), or break buyer trust (e.g. CSR-only blank HTML, unfinished dev disclaimers). Omit if none.
+Issues that block crawling/indexing, will break indexing on deploy (e.g. unguarded `localhost` canonical defaults), trigger spam-policy risk (e.g. scaled thin pages, mass bulk-indexed pSEO shells, leaked indexable draft slugs, empty 200 templates/categories in nav or sitemap), or break buyer trust (e.g. CSR-only blank HTML, unfinished dev disclaimers). Omit if none.
 
 ### P1 — Content Moat (Non-Commodity vs. Commodity)
 Concrete gaps where generic, stale, or thin content should be replaced with experience-led, first-principles, comparative, or evidence-rich material. State `None found` if already strong.
@@ -67,9 +67,9 @@ Verified strengths to preserve (with `file:line` or URL evidence).
 
 ## Recommended Action Plan
 Concrete, sequenced next steps:
-1. Immediate fixes (technical / copy cleanup)
-2. High-leverage content upgrades (what domain facts or real cases are needed from the owner)
-3. Measurement setup (Google Search Console verification, sitemap submission, GenAI performance report)
+1. Immediate fixes (technical / indexation hygiene / copy cleanup)
+2. High-leverage content upgrades (what domain facts or real cases are needed from the owner; prioritize commercial-intent pages first)
+3. Rollout & measurement loop (Google Search Console verification, clean sitemap submission, GenAI performance report, and staged batch expansion driven by real GSC query/impression data)
 ```
 
 For every finding, include:

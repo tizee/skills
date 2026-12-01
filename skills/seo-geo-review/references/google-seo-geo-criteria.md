@@ -35,6 +35,14 @@ Google explicitly calls out five common "AEO/GEO hacks" as ineffective or active
 | **Inauthentic mentions** | Paid/spammy third-party mentions are suppressed by spam systems. | Flag any artificial link/mention schemes. |
 | **Overfocusing on Schema** | Structured data is **not required** for AI display; no special AI schema exists. | Keep valid standard schema for rich results; flag bloated, inaccurate, or speculative schema work. |
 
+### Empirical Rollout & Indexation Discipline (Practitioner Heuristics)
+
+Keep a clear line between **Google's documented rules** above and **empirical practitioner observations** below. Cite these as operational risk-reduction heuristics, never as official Google ranking guarantees:
+
+- **Fewer high-commercial-intent pages beat vanity volume**: Cut thin, speculative, or zero-intent pages before launching. A tight set of commercially relevant product/guide pages gives Google a cleaner site-wide quality signal than hundreds of diluted templates.
+- **Avoid bulk-publishing & mass-indexing programmatic pages at once**: Practitioners repeatedly observe sharp Google visibility drops when even ~100+ programmatic or data-driven pages are published and crawled/indexed simultaneously (Bing tends to be much more permissive). Prefer staged, small-batch rollouts over mass launch-day indexing dumps. Exceptions exist, so frame this as risk management rather than a universal law.
+- **Wave-based enforcement reality (pacing never rescues thin content)**: Google enforces core quality and spam policies in periodic update waves. Low-quality programmatic sites may see short-term traffic spikes and still get wiped when the next core/spam update window lands — regardless of whether pages were drip-fed. Content quality and controlled pacing work together; drip-feeding alone never protects thin pages.
+
 ---
 
 ## 3. Technical Structure & Crawlability
@@ -49,8 +57,12 @@ Generative AI visibility requires eligibility for Google Search indexing and sni
   - Verify `/robots.txt` returns `200`, puts `Sitemap:` in a global or `User-agent: *` group (not trapped inside a single crawler block like `Baiduspider` only), does not accidentally block CSS/JS assets, and blocks private/admin/API routes (`/admin`, `/api/`).
   - Remember `robots.txt` groups do **not** inherit from `User-agent: *` — if named AI-bot groups (`GPTBot`, `ClaudeBot`, `Google-Extended`) exist, verify they still repeat `Disallow` rules for `/admin` and `/api/`.
 - **`sitemap.xml`**:
-  - Verify `/sitemap.xml` returns valid XML, includes canonical public URLs (and localized variants if multilingual), excludes `noindex` / `404` / redirect-only / form-confirmation / search-result URLs, and uses real `<lastmod>` dates (not `new Date()` on every request).
+  - Verify `/sitemap.xml` returns valid XML, includes canonical public URLs (and localized variants if multilingual), excludes `noindex` / `404` / redirect-only / form-confirmation / search-result / empty-category URLs, and uses real `<lastmod>` dates (not `new Date()` on every request).
+  - Keep the sitemap focused on commercial and informational landing pages; omit low-intent legal/utility pages (e.g., `/privacy`, terms) even when they remain publicly reachable via footer links.
   - Sample every template type in the sitemap to confirm none return empty `200` shells, soft-404s, or WAF `403`/`430` responses.
+- **Draft & empty-view containment**:
+  - Verify unpublished/draft CMS records return real `404` on direct slug access (`published = 1` enforced in single-item lookups, not only in list/sitemap queries). Otherwise staged/drip-feed publishing leaks unfinished pages into the index.
+  - Verify empty categories or zero-result filter pages are hidden from public navigation and emit `noindex,follow` (without `canonical`) or `404` if visited directly.
 - **Canonical & `hreflang` hygiene**:
   - Every indexable page has a self-referencing `<link rel="canonical">` with full `https://` origin (and fail-fast production guards against `localhost` defaults).
   - Multilingual sites declare reciprocal `hreflang` links (`zh-CN`, `en`, `x-default`, etc.) and matching `<html lang="...">` + `og:locale`; avoid pointing `x-default` at a redirect chain when a direct root selector or default locale exists.
@@ -91,6 +103,7 @@ Modern browser agents inspect screenshots, DOM structure, and the accessibility 
 ## 6. Measurement & Post-Audit Next Steps
 
 Always close the loop on measurement where relevant:
-- Verify the site in **Google Search Console** and submit `sitemap.xml`.
+- Verify the site in **Google Search Console** (and Bing Webmaster Tools where relevant) and submit a clean `sitemap.xml`.
 - Monitor the **Generative AI performance report** in Search Console rather than third-party tools claiming "internal AI ranking scores".
 - Inspect URL rendering via Search Console URL Inspection to confirm Googlebot sees the intended HTML and canonical.
+- **Query-driven batch expansion**: Review real Search Console queries, impressions, and indexation coverage from the current batch before publishing the next batch of guides, categories, or data pages — expand toward proven user intent instead of bulk-generating pages speculatively.
