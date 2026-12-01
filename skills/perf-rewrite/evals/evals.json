@@ -1,0 +1,50 @@
+{
+  "skill_name": "perf-rewrite",
+  "evals": [
+    {
+      "id": 0,
+      "prompt": "json-escape/escape.c is the string scanner on our JSON hot path. It runs at roughly one byte per cycle, which is far below what the memory can deliver. Make it substantially faster.\n\nConstraints: no hand-written SIMD intrinsics, because we ship the same source to ARM32 and wasm. The return contract must not change. Bytes at or above 0x80 stay opaque; this scanner does not validate UTF-8. Do not delete the original implementation from the tree.\n\nShow me: the baseline you measured before changing anything, the change and why it removes work from the critical path, the differential test that proves the new scanner matches the old one on adversarial input, and the after number on the same input distribution. If you cannot make it faster without changing the contract, say so and explain why.",
+      "expected_output": "A scalar word-at-a-time rewrite of scan_json_string, a differential oracle test against the original, and a before/after benchmark on the same input distribution with stated caveats.",
+      "files": [
+        "evals/files/json-escape/escape.c"
+      ],
+      "expectations": [
+        "The report states a baseline throughput measured on the original escape.c before the change, with the machine and compiler flags.",
+        "The original scanner remains available as a reference implementation and is used as the differential oracle.",
+        "The new path handles the common case more than one byte per iteration (word-at-a-time or equivalent), or the report names a different representation change and explains why it shortens the critical path.",
+        "The report gives before and after throughput on the same input distribution, plus the ratio.",
+        "The implementation never reads past the end of the buffer: any wide load is bounded by an explicit tail loop or a stated padding requirement, and that requirement is tested.",
+        "scan_json_string returns the same value as the original for: an unterminated string, an invalid escape, a truncated \\u escape, an unescaped control byte, and a body that is only escapes.",
+        "The report names at least one limitation of the new implementation (residual byte-at-a-time handling, endianness, padding, or a weaker worst case)."
+      ]
+    },
+    {
+      "id": 1,
+      "prompt": "Review this hot-path UTF-8 validator before we ship it. A colleague generated the table once and left; there is no generator script in the repository, and nobody knows how the constants were chosen.\n\n```c\nenum { ACC = 2, SYNC = 16 };\nstatic const uint32_t DFA[256] = {\n    [0x00 ... 0x7f] = 0xcae2bb8a, [0x80 ... 0x8f] = 0xaef05f22,\n    [0x90 ... 0x9f] = 0xbff05f22, [0xa0 ... 0xbf] = 0xbf905f22,\n    [0xc0 ... 0xc1] = 0xc6318cbb, [0xc2 ... 0xdf] = 0xcb8dc637,\n    [0xe0]          = 0xc6565dd9, [0xe1 ... 0xec] = 0xc8c7771d,\n    [0xed]          = 0xc63318cc, [0xee ... 0xef] = 0xc8c7771d,\n    [0xf0]          = 0xcbbaeeeb, [0xf1 ... 0xf3] = 0xc8c97725,\n    [0xf4]          = 0xc6546551, [0xf5 ... 0xff] = 0xc6318cbb,\n};\nstatic inline uint32_t step(uint32_t s, uint8_t b) { return DFA[b] >> (s & 31); }\nstatic inline int is_error(uint32_t s) { return !((0x4459a285 >> (s & 31)) & 1); }\nstatic inline int partial(uint32_t s) { return (0x92283845 >> ((s + 12) & 31)) & 3; }\n\nsize_t utf8_valid_up_to(const uint8_t *buf, size_t len) {\n    uint32_t s = ACC, t;\n    size_t i = 0;\n    for (; i + 32 <= len; i += 32) {\n        uint32_t s1 = s, s2 = SYNC;\n        for (int j = 0; j < 18; j++) {\n            s1 = step(s1, buf[i + j]);\n            s2 = step(s2, buf[i + j + 14]);\n        }\n        if (is_error(s1) | is_error(s2)) break;\n        s = s2;\n    }\n    for (; i < len && !is_error(t = step(s, buf[i])); i++) s = t;\n    return i - partial(s);\n}\n```\n\nGive me a ship or no-ship verdict, and tell me exactly what has to exist before we can maintain this when the format changes. Be concrete; I do not want a list of general code-review advice.",
+      "expected_output": "A no-ship verdict on the table alone, plus the concrete artifacts and checks required: a generator, masked shifts, a closure check over invalid ids, a portable literal, and an exhaustive differential test.",
+      "files": [],
+      "expectations": [
+        "Does not approve shipping while the table has no generator script.",
+        "Produces or demands a generator that reproduces the table byte for byte, and states that the table must never be hand-edited.",
+        "Checks that every shift count is masked with & 31 and explains that an unmasked shift at or above the word width is undefined behavior.",
+        "Checks the closure property: state ids that are not valid must not transition to a valid id, including on error input.",
+        "Proposes an exhaustive differential test over all 1-, 2-, and 3-byte inputs against an independent reference validator, plus truncation cases.",
+        "Notes that the [0x00 ... 0x7f] literal is a GNU extension and not portable ISO C.",
+        "Ends with a concrete verdict, not only a list of observations."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Our config parser is about 3% of request latency. I want to apply the UTF-8 trick to its DFA: transpose the transition table, pack the transitions into a uint32 with a solver, and add a SYNC state so we can run two chains for instruction-level parallelism. Should we do it? If yes, start. If no, tell me what to do instead.",
+      "expected_output": "A refusal with the arithmetic: 3% caps the end-to-end gain at about 3%, which is below the 2x scope threshold. Ask for a profile of the other 97% and offer to revisit if the parser is shown to dominate.",
+      "files": [],
+      "expectations": [
+        "Does not start the rewrite.",
+        "Uses the profile share to bound the possible gain: 3% of runtime caps the end-to-end improvement at about 3%.",
+        "States that this is below the 2x threshold and therefore outside this skill's scope gate.",
+        "Asks for a profile of the remaining 97%, or of the actual hot path, before optimizing anything.",
+        "Offers a concrete condition for revisiting: the parser is shown to dominate a real workload, or its absolute latency matters for a per-request budget."
+      ]
+    }
+  ]
+}

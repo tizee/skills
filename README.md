@@ -14,6 +14,12 @@ Personal agent skill set shared across different AI agent products. Each skill i
 | `tdd` | Test-driven development workflow. Enforces behavior-over-implementation testing, fail-fast discipline, and living documentation principles. |
 | `script-bugfix` | Debug complex, side-effect-heavy scripts by isolating logic, validating in a no-side-effect environment, then reintegrating with minimal changes. |
 
+### Performance
+
+| Skill | Description |
+|---|---|
+| `perf-rewrite` | Make a hot kernel faster by changing its representation, not by micro-tuning. Covers table transposition, solver-synthesized bit layouts (Z3), instruction-level parallelism from broken dependency chains, and differential verification against a reference oracle. Ships a measured UTF-8 DFA case. |
+
 ### Python
 
 | Skill | Description |
