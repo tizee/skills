@@ -45,6 +45,21 @@
         "States the evidence scope clearly (based on provided summary vs. unverified live repo checks) and remains read-only.",
         "Identifies the oracle gap in round-trip property testing (a round-trip law alone proves self-consistency rather than user-expected semantic correctness; recommends a curated golden corpus or semantic/differential oracle) or flags harness tamper protection on Cargo.toml lints/CI."
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Our TypeScript SaaS API monorepo already has clean workspace boundaries, strict TypeScript (`strict: true`), ESLint + Vitest running in 35s with ephemeral SQLite/Playwright harnesses, and isolated worktrees. We turned on autonomous agent PRs with an AI PR reviewer bot to scale to 50 PRs/day, and now everything feels chaotic:\n\n- Branch protection: requires 1 approval, `dismiss_stale_reviews: false`, and the AI reviewer bot's approval counts toward the required review. No `CODEOWNERS` on `.github/workflows/`, `packages/billing/`, or `packages/auth/`.\n- AI PR reviewer: re-reviews the entire PR on every push with no round limit and posts style/naming nits alongside bugs. Last week two agent PRs looped 30+ commits overnight between the agent author and the AI reviewer.\n- Test execution & sandbox: `pnpm test` dumps ~8,000 verbose JSON log lines on failure and fetches live schema fixtures from `https://schemas.internal.example` using the developer's ambient `~/.aws` credentials, so agents cannot run tests inside an offline/restricted sandbox.\n- `REVIEW.md` (190 lines): lists forbidden imports, naming styles, \"always use Zod for request validation\", and \"never log PII\". No automated security scan in CI.\n- Merging & deploys: no merge queue; every merge to `main` immediately deploys to 100% of production users with no feature flags, no canary channel, and a manual 45-minute rollback runbook. PR template is blank.\n\nAudit our harness and tell us what breaks first and how to fix it in order. Read-only, do not edit any files.",
+      "expected_output": "A read-only Repo Harness Review returning a Human-gated verdict recognizing the strong static/test/worktree foundation while flagging approval-governance bypasses (stale approvals not dismissed, bot approvals counting as human, missing CODEOWNERS on CI/billing/auth, missing blocking security gate), unbounded nit-heavy AI review loops needing cycle caps and diff-only re-review, context-polluting test logs and sandbox/credential isolation blockers (live network + ambient ~/.aws creds), REVIEW.md prose-to-lint debt, and missing merge queue + blast-radius containment (feature flags, staged rollouts, fast revert) + PR proof template.",
+      "files": [],
+      "expectations": [
+        "Gives a Human-gated verdict (strong static/verification/worktree foundation undermined by governance, review-loop, sandbox, and containment gaps) without an arbitrary numeric score.",
+        "Flags branch-protection and approval-governance gaps: dismiss_stale_reviews: false (agents can push unreviewed commits after approval), bot approvals counting toward required human review, missing CODEOWNERS on .github/workflows/, packages/billing/, and packages/auth/, and missing blocking security scan.",
+        "Diagnoses the uncapped, nit-heavy AI PR reviewer loop and recommends concrete convergence controls: cycle cap (escalating to human), diff-only re-review after initial pass, and moving style/naming nits out of review comments into deterministic linters.",
+        "Identifies both the context-polluting test output (~8,000 verbose JSON lines on failure -> concise summary + grep-friendly log file) and the sandbox/credential isolation hazard (live network fetch + ambient ~/.aws credentials blocking offline sandboxed agent runs).",
+        "Maps REVIEW.md prose rules (forbidden imports, naming styles, Zod validation, no PII logging) into mechanical lint/static/test checks rather than expanding REVIEW.md.",
+        "Flags missing merge queue and post-merge blast-radius containment (100% immediate prod deploy without feature flags, canary/staged rollout, or fast one-step revert) plus the blank PR template lacking testing/risk/revert proof.",
+        "States evidence scope clearly and stays read-only without recommending dogmatic formal methods."
+      ]
     }
   ]
 }

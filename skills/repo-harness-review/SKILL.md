@@ -6,14 +6,15 @@ description: >-
   PRs per month at low rollback rates) without accumulating AI slop or stalling
   on human review. Read-only by default. Assesses the inverted pyramid of
   earned trust: enforced architecture boundaries and pattern hygiene,
-  mechanical static constraints (types, opinionated lints, escape hatches),
-  autonomous runtime and risk-tiered formal verification loops, parallel
-  worktree isolation, and prose-rule debt in AGENTS.md/CLAUDE.md. Use whenever
-  the user asks to evaluate a codebase's agent-readiness, software-factory
-  readiness, engineering harness, or ability to scale AI coding agents safely
-  — even if they only ask "is this repo ready for autonomous agents" or "how do
-  we stop agents from generating slop here". Do not use for CLI UX
-  (cli-agent-ux-review) or single PR review (clean-arch).
+  mechanical static constraints and approval/gate protection, autonomous
+  verification and bounded pre-human review loops, parallel worktree isolation
+  with merge/rollback containment, and prose-rule debt in
+  AGENTS.md/CLAUDE.md/REVIEW.md. Use whenever the user asks to evaluate a
+  codebase's agent-readiness, software-factory readiness, engineering harness,
+  or ability to scale AI coding agents safely — even if they only ask "is this
+  repo ready for autonomous agents" or "how do we stop agents from generating
+  slop here". Do not use for CLI UX (cli-agent-ux-review) or single PR review
+  (clean-arch).
 ---
 
 # Repo Harness Review
@@ -32,16 +33,20 @@ pyramid** from highest leverage to lowest:
 
 1. **Codebase architecture & pattern hygiene** — agents imitate existing code;
    clean boundaries compound and sloppy patterns spread fast.
-2. **Mechanical static constraints** — types, strict compilers, and opinionated
-   lints ban footguns cheaply on every edit.
-3. **Autonomous verification & observability** — fast, deterministic checks and
-   runtime self-verification (plus formal verification where risk warrants it)
-   remove human eyeballs as the serial merge bottleneck.
-4. **Execution & concurrency isolation** — independent worktrees can build and
-   test side by side without fighting over ports, databases, or global state.
-5. **Prose rules last** (`AGENTS.md`, `CLAUDE.md`, comments) — unenforceable
-   prose rots silently; every prose rule that could be a lint, type, or test is
-   an unbuilt mechanical gate.
+2. **Mechanical static constraints & gate protection** — types, strict
+   compilers, opinionated lints, blocking security checks, and tamper-resistant
+   approval rules ban footguns cheaply on every edit and push.
+3. **Autonomous verification, observability & bounded pre-human review** —
+   fast, deterministic checks, runtime self-verification (plus formal
+   verification where risk warrants it), and convergence-capped pre-human
+   review remove human eyeballs as the serial merge bottleneck.
+4. **Execution isolation, merge governance & rollback containment** —
+   independent worktrees build and test side by side without colliding, merge
+   queues guard `main`, and feature flags, staged rollouts, and fast reverts
+   bound post-merge blast radius when bad changes slip through.
+5. **Prose rules last** (`AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, comments) —
+   unenforceable prose rots silently; every prose rule that could be a lint,
+   type, or test is an unbuilt mechanical gate.
 
 ## Execution boundary
 
@@ -80,37 +85,66 @@ enforced:
   git history is available) for high-contention hotspot files touched by
   unrelated features. Sample representative source files to spot toxic patterns
   that agents will copy.
-- **Layer 2 — Static constraints, typed kernels, escape hatches & gate protection**: Inspect
-  compiler/typecheck strictness, small typed kernels that encode global
+- **Layer 2 — Static constraints, typed kernels, escape hatches & gate/approval protection**:
+  Inspect compiler/typecheck strictness, small typed kernels that encode global
   invariants (unrepresentable illegal states, safe HTML/SQL builders,
   exhaustiveness), lint rules that ban footgun APIs, diagnostic quality of
-  custom rules, CI enforcement, escape-hatch density (`any`, `@ts-ignore`,
+  custom rules, local pre-PR hook wiring (formatters/linters), CI enforcement
+  including blocking security scans, escape-hatch density (`any`, `@ts-ignore`,
   `eslint-disable`, `noqa`, `type: ignore`, `#[allow]`, `nolint`), and
-  **harness tamper protection** (whether `CODEOWNERS` or branch protection
-  enforces per-path scrutiny tiers and prevents agents from passing CI by
-  loosening `tsconfig`, lint configs, CI workflows, or test assertions).
-- **Layer 3 — Autonomous verification, oracle strength, behavioral legibility & observability**:
+  **harness tamper & approval protection** (whether `CODEOWNERS` and branch
+  protection enforce per-change risk tiers on sensitive paths like auth,
+  billing, CI, release/updater workflows, prevent agents from loosening
+  `tsconfig`/lint/CI/test configs, dismiss stale approvals on new pushes,
+  exclude bot approvals from required human sign-off, and block merge on
+  unresolved review or security threads).
+- **Layer 3 — Autonomous verification, oracle strength, behavioral legibility & pre-human review loops**:
   Inspect test suites, runtime verification harnesses (Playwright, DevTools,
   headless browser, CLI smoke tests, API harnesses, screenshot/log capture),
   **textual behavioral traces / expect tests** (plain-text state or output
   diffs that both close the agent loop and make behavioral changes legible to
-  human reviewers), inner-loop speed, flakiness signals (real sleeps, live
-  network calls, shared mutable state), **oracle strength** (whether tests
-  prove user-visible correctness rather than mock-mirroring or tautological
+  human reviewers), inner-loop speed, **agent-ergonomic test output &
+  decomposability** (concise failure summaries + grep-friendly log files
+  instead of context-polluting dumps, fast/subsampled targets so time-blind
+  agents do not stall on multi-hour suites, and modular/bisectable test targets
+  so parallel agents do not collide on one monolithic failure), flakiness
+  signals (real sleeps, live network calls, shared mutable state), **oracle
+  strength** (whether tests prove real interactive/user-visible correctness
+  rather than mock-mirroring, display-only stubs, or tautological
   self-consistency, and whether fakes share a contract suite with real
-  implementations), deterministic simulation (library-level clock/network
+  implementations), PR proof contracts (templates requiring test evidence,
+  risk, and revert plan), deterministic simulation (library-level clock/network
   doubles or whole-system DST for distributed systems), and whether high-risk
   subsystems warrant property tests, differential/reference-equivalence
   verification, or formal methods (TLA+ for concurrent/stateful protocols, Lean
-  or Verus/Kani for core algorithms).
-- **Layer 4 — Parallel worktree isolation**: Inspect bootstrap/setup scripts,
-  port allocation, database/cache scoping, temp-file paths, and CI merge-queue
-  readiness. Ask: if two agents work in sibling worktrees at the same time,
-  what collides?
-- **Layer 5 — Prose-rule debt**: Read `AGENTS.md`, `CLAUDE.md`, `.cursor/rules`,
-  `CONTRIBUTING.md`, and high-signal warning comments (`DO NOT`, `NEVER`,
-  `MUST`, `IMPORTANT`). Flag every prose rule that should be upgraded into a
-  lint rule, type constraint, or automated test.
+  or Verus/Kani for core algorithms). When automated AI/security PR review or
+  evaluator loops are present, also audit **skeptical separation, convergence,
+  and noise discipline** (independent evaluator rather than lenient
+  self-grading, capped review rounds, diff-only re-review after the initial
+  pass, filtering style/nit noise that triggers expensive agent re-commit
+  loops, and incident-corpus evaluation).
+- **Layer 4 — Parallel isolation, sandbox boundaries, merge pipeline & rollback containment**:
+  Inspect cold-start bootstrap and baseline smoke-check scripts (`init.sh` or
+  equivalent single-command boot + health check so fresh sessions orient fast
+  and never build on broken state), port allocation, database/cache scoping,
+  temp-file paths, **sandbox & credential isolation** (whether builds and tests
+  run confined to the worktree filesystem with restricted/offline network
+  access and zero ambient developer secrets, avoiding permission-prompt fatigue
+  or unsafe unsandboxed runs), and CI merge-queue readiness. Ask: if two agents
+  work in sibling worktrees inside sandboxes at the same time, what collides or
+  requires host escape? Also inspect **post-merge blast-radius containment and
+  recovery** (feature flags / kill switches, internal/canary staged rollout
+  channels, one-step revert path) and whether reverts and production incidents
+  feed back into automated gates or eval sets while tracking revert/incident
+  rates as guardrails.
+- **Layer 5 — Prose-rule & stale-scaffolding debt**: Read `AGENTS.md`,
+  `CLAUDE.md`, `REVIEW.md`, `.cursor/rules`, `CONTRIBUTING.md`, and
+  high-signal warning comments (`DO NOT`, `NEVER`, `MUST`, `IMPORTANT`). Flag
+  every prose rule that should be upgraded into a lint rule, type constraint,
+  or automated test; check that `REVIEW.md` stays brief and focused on real
+  project failure modes rather than duplicating linters or style nits; and note
+  heavy bespoke prompt rituals or scaffolding that may no longer be
+  load-bearing as models improve.
 
 Run non-destructive checks when feasible and record exact commands and outcomes.
 Keep **verified**, **failed**, and **unrun** clearly separated — never claim a
@@ -121,14 +155,15 @@ test suite is fast or deterministic if you did not run or inspect it.
 Choose one of three verdicts based on what breaks first under 10x–100x
 agent-driven PR volume:
 
-- **`Factory-ready`**: Enforced architectural boundaries, tight static gates
-  with controlled escape hatches, fast deterministic tests plus runtime
-  self-verification, and parallel-safe local execution. Ready for high-volume
-  autonomous PRs; focus findings on the next scaling ceiling.
+- **`Factory-ready`**: Enforced architectural boundaries, tight static and
+  approval gates with controlled escape hatches, fast deterministic tests plus
+  runtime self-verification, parallel-safe local execution, and bounded
+  post-merge rollback/containment proportional to release risk. Ready for
+  high-volume autonomous PRs; focus findings on the next scaling ceiling.
 - **`Human-gated`**: Basic tooling and tests exist, but critical safety checks,
-  runtime behavior inspection, or merge confidence still depend on human review,
-  manual testing, prose rules, or serial execution. Name the exact bottleneck
-  that stalls first.
+  runtime behavior inspection, approval/merge governance, review-loop
+  convergence, rollback containment, prose rules, or serial execution still
+  force humans into the loop. Name the exact bottleneck that stalls first.
 - **`Slop amplifier`**: Missing boundaries, weak or bypassed static checks,
   toxic precedent in the codebase, or broken/slow/missing verification. Scaling
   autonomous agents now will accelerate codebase decay faster than humans can
@@ -167,10 +202,11 @@ Gaps that force humans to stay in the loop: slow/flaky suites, inability for
 agents to run and observe the app, weak integration/E2E coverage, or missing
 CI parity. State `None found` if clean.
 
-### P2 — Parallel Concurrency & Contention Friction
-Hardcoded ports/DBs, non-hermetic setup, high-contention hotspot files, or
-manual merge steps that serialize multi-agent execution. State `None found` if
-clean.
+### P2 — Parallel Concurrency, Merge & Rollback Friction
+Hardcoded ports/DBs, non-hermetic setup, high-contention hotspot files, missing
+merge queues, uncontained direct-to-prod rollout/rollback paths, or manual
+release steps that serialize execution or amplify bad merges. State `None found`
+if clean.
 
 ## Prose-to-Constraint Upgrade Table
 | Source (`file:line`) | Current prose rule / warning | Mechanical replacement |
@@ -190,9 +226,9 @@ Lean/Verus (core algorithmic invariants). Explicitly say `Standard mechanical
 verification suffices` when formal methods would be premature or unnecessary.
 
 ## Sequenced Harness Roadmap
-1. **Phase 1 — Stop slop propagation** (boundaries, static bans, escape-hatch caps, gate-config `CODEOWNERS` protection)
-2. **Phase 2 — Close the autonomous verification loop** (speed, determinism, oracle strength, runtime observability, worktree isolation)
-3. **Phase 3 — High-assurance & factory scaling** (merge queues, property/formal verification where justified, pruning redundant prose rules)
+1. **Phase 1 — Stop slop propagation** (boundaries, static bans, escape-hatch caps, blocking security scans, `CODEOWNERS` & commit-pinned approval protection)
+2. **Phase 2 — Close the autonomous verification loop** (speed, determinism, oracle strength, local pre-PR hooks, runtime observability, worktree isolation)
+3. **Phase 3 — High-assurance & factory scaling** (merge queues, feature-flag/staged-rollout/fast-revert containment, bounded AI/security review with incident-corpus evals, property/formal verification where justified, pruning redundant prose rules)
 ```
 
 For every finding in P0–P2, include:
@@ -214,14 +250,22 @@ For every finding in P0–P2, include:
 - **Generic platitudes.** "Improve test coverage" or "tighten linting" is
   useless. Name the exact config file, missing rule, hotspot file, or unverified
   runtime surface.
-- **Treating automated AI review as a substitute for human comprehension.**
-  Multi-pass LLM review is useful inside the harness for auditing known
-  anti-patterns across a tree, but human code review exists to maintain shared
-  understanding of critical systems. Because agents optimize to turn red checks
-  green while eroding non-functional quality behind syntactically polished
-  diffs, recommend mechanical gates plus review-legibility aids (expect/trace
-  diffs, small stacked PRs, per-path scrutiny tiers) rather than "add an AI
-  reviewer".
+- **Treating automated AI review as a substitute for mechanical gates or human
+  ownership.** Bounded, non-nit AI and security review (with cycle caps,
+  diff-scoped re-review, concise `REVIEW.md` failure definitions, and
+  incident-corpus evaluation) is a useful pre-human filter once mechanical
+  gates exist — not a replacement for types/lints/tests, architecture review,
+  or human accountability. Uncapped or nit-heavy AI reviewers actually degrade
+  throughput by trapping agent authors in multi-round re-commit loops; push
+  style/diagnostic rules into deterministic linters and pair mechanical gates
+  with review-legibility aids (expect/trace diffs, small stacked PRs, per-path
+  scrutiny tiers).
+- **Preserving obsolete scaffolding ("harness bloat").** Every harness
+  component encodes an assumption about what current models cannot do alone.
+  When auditing an existing harness, flag brittle multi-step wrappers, bloated
+  prompt rituals, or redundant manual gates that are no longer load-bearing —
+  stress-test and prune stale scaffolding rather than assuming more layers are
+  always safer.
 - **Confusing CLI UX or single-PR code review with harness review.** Stay
   focused on the repository's systemic guardrails and verification loops. When a
   specific subsystem needs deeper work, point to complementary practices (e.g.,
@@ -230,6 +274,12 @@ For every finding in P0–P2, include:
 
 ## Reference
 
-| Topic | File |
+| Topic | Resource |
 | --- | --- |
 | Detailed 5-layer evaluation criteria, inspection commands, and red flags | [references/harness-criteria.md](references/harness-criteria.md) |
+| Anthropic — *Solving Code Review at Anthropic* (risk-tiered approvals, convergence caps, incident evals, rollback containment) | https://claude.dev/blog/solving-code-review-at-anthropic/ |
+| Addy Osmani — *How the Claude Code team does code review* (X post summary) | https://x.com/addyosmani/status/2114604912520921136 |
+| Anthropic — *Building a C compiler with a team of parallel Claudes* (context-clean test logs, `--fast` time-blindness guards, parallelizable/bisecting oracles) | https://www.anthropic.com/research/building-c-compiler |
+| Anthropic — *Beyond permission prompts: making Claude Code more secure and autonomous* (filesystem/network sandboxing and credential isolation) | https://www.anthropic.com/research/claude-code-sandboxing |
+| Anthropic — *Effective harnesses for long-running agents* (cold-start `init.sh`, baseline smoke checks, structured progress/feature artifacts) | https://www.anthropic.com/research/effective-harnesses-for-long-running-agents |
+| Anthropic — *Harness design for long-running application development* (generator-evaluator separation against self-eval leniency, pruning stale scaffolding) | https://www.anthropic.com/research/harness-design-long-running-apps |
