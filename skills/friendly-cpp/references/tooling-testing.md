@@ -59,14 +59,24 @@ Useful environment: `ASAN_OPTIONS=detect_leaks=1:detect_stack_use_after_return=1
 
 On macOS, LSan is unavailable or unreliable with Apple Clang's ASan (notably on arm64); run leak checks on Linux CI, or use `leaks --atExit -- ./app`.
 
-## clang-tidy Baseline
+## clang-tidy in Two Tiers
 
-A starting `.clang-tidy` focused on ownership and bugs rather than style:
+Split checks by what they protect, and scope each tier by directory. clang-tidy uses the nearest `.clang-tidy` above each file; `InheritParentConfig: true` stacks a directory's checks on top of its parent's.
+
+| Tier | Scope | Protects | Failure mode |
+| --- | --- | --- | --- |
+| 1. Bug gate | repo root, all code including legacy | ownership, lifetime, UB | selected checks as errors |
+| 2. Modern style | new directories (and legacy directories once refactored) | readability, modern idioms, naming, include hygiene | errors inside the tier-2 scope |
+
+### Tier 1: Bug Gate (repo root)
+
+A starting root `.clang-tidy` focused on ownership and bugs rather than style:
 
 ```yaml
 Checks: >
   -*,
   bugprone-*,
+  google-readability-casting,
   cppcoreguidelines-owning-memory,
   cppcoreguidelines-no-malloc,
   cppcoreguidelines-special-member-functions,
@@ -89,15 +99,63 @@ Checks: >
   clang-analyzer-*,
   concurrency-mt-unsafe
 WarningsAsErrors: 'bugprone-use-after-move,bugprone-dangling-handle,clang-analyzer-cplusplus.NewDeleteLeaks'
+HeaderFilterRegex: '^(src|include)/'
 ```
 
-Tune per project; a check that fires hundreds of times on legacy code is enabled for new directories first.
+`google-readability-casting` is listed because `-Wold-style-cast` misses functional casts: `std::uint32_t(x)` compiles silently, while clang-tidy flags it like `(std::uint32_t)x`.
+
+### Tier 2: Modern Style (new directories)
+
+```yaml
+# src/<new_module>/.clang-tidy
+InheritParentConfig: true
+Checks: >
+  readability-*,
+  modernize-*,
+  misc-include-cleaner,
+  -modernize-use-trailing-return-type,
+  -readability-identifier-length
+WarningsAsErrors: '*'
+CheckOptions:
+  readability-implicit-bool-conversion.AllowPointerConditions: true
+  readability-function-cognitive-complexity.Threshold: 25
+  readability-function-size.LineThreshold: 80
+  readability-identifier-naming.ClassCase: CamelCase
+  readability-identifier-naming.FunctionCase: lower_case
+  readability-identifier-naming.VariableCase: lower_case
+  readability-identifier-naming.PrivateMemberSuffix: _
+  readability-identifier-naming.ConstexprVariableCase: CamelCase
+  readability-identifier-naming.ConstexprVariablePrefix: k
+```
+
+- Match `readability-identifier-naming` options to the project's existing convention ([headers-build.md](headers-build.md)); the values above are an example.
+- These checks turn prose rules into tool rules: `readability-magic-numbers` (named constants), `readability-function-size` / `readability-function-cognitive-complexity` (god functions), `readability-simplify-boolean-expr` (`x == false`), `readability-braces-around-statements`, `readability-identifier-naming` (mixed conventions), `misc-include-cleaner` (include what you use), `modernize-use-ranges` / `modernize-use-std-format` / `modernize-use-designated-initializers` (C++20/23 idioms, gated by the project's `-std`).
+- `modernize-use-trailing-return-type` rewrites every signature and is excluded; `readability-identifier-length` rejects conventional short names (`i`, `it`, `os`).
+- Run `clang-tidy --verify-config <file>` after editing a `.clang-tidy`. A misspelled check name is otherwise ignored silently.
+
+### Progressive Adoption
+
+New code meets the full standard immediately. Legacy code is refactored deliberately, not reformatted by drive-by edits.
+
+1. **Root tier 1 everywhere.** Fix or baseline existing tier-1 hits first; they are bugs.
+2. **Tier 2 for every new directory** from its first commit, via its own `.clang-tidy`.
+3. **Legacy directories: changed lines only.** Run tier-2 checks on the diff so touched code improves without forcing a rewrite:
+
+   ```bash
+   git diff -U0 origin/main...HEAD | clang-tidy-diff.py -p1 -path build -quiet
+   ```
+
+   (`clang-tidy-diff.py` ships with LLVM, next to `clang-format-diff.py`.)
+4. **Promote a legacy directory** by adding the tier-2 `.clang-tidy` once a dedicated refactor makes it clean. Apply `clang-tidy -fix` per check, one check per commit, with tests run between commits; do not mix these commits with behavior changes.
+5. **Never silence to promote.** `// NOLINT(check-name): reason` is allowed only with a specific check and a reason; a bare `NOLINT` or `NOLINTBEGIN` over a whole file is a finding.
+
+Formatting adoption follows the same split; see [format-style.md](format-style.md).
 
 ## CI Tiers
 
 | Tier | Runs |
 | --- | --- |
-| Every PR | warnings-as-errors build, clang-tidy on changed files, ASan+UBSan unit tests |
+| Every PR | warnings-as-errors build, clang-format check, clang-tidy tier 1 + tier 2 (new dirs full, legacy diff-only), ASan+UBSan unit tests |
 | Main / daily | full ASan integration tests, Static Analyzer full scan |
 | Concurrent modules | dedicated TSan job |
 | Linux nightly | Valgrind Memcheck on a selected suite; MSan if feasible |
@@ -138,6 +196,7 @@ Note the counter misses copies/moves unless those constructors increment too. `s
 ## Review Questions
 
 - Did the tests run under ASan+UBSan? Concurrent code under TSan? Which commands could not run?
-- Is there a `.clang-tidy` with ownership/bugprone checks, and is it clean on the changed files?
+- Is there a root `.clang-tidy` with ownership/bugprone checks, and is it clean on the changed files?
+- Do new directories carry a tier-2 `.clang-tidy` (readability/modernize/include-cleaner)? Is legacy code checked at least on changed lines?
 - Does any parser of external input lack a fuzz target?
 - For long-running services: is retention (not just leaks) observable?

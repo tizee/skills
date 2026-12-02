@@ -71,6 +71,7 @@ listen(*port);
 - Mark result-returning functions and result types `[[nodiscard]]` so ignoring them is a warning.
 - Use an `enum class` (or small struct) error type per module; do not stringly-type errors.
 - `optional` is for "no value" with a single obvious reason. Two or more failure reasons need `expected`.
+- Do not return a nullable pointer inside `expected`. `expected<const T*, E>` that can hold `nullptr` has three states, and callers check only two. If "absent" is a valid success, say so in the type (`expected<std::optional<std::reference_wrapper<const T>>, E>`); if it is a failure, give it an error value.
 - `.value()` on an empty `expected`/`optional` throws; `*` on an empty one is UB. Check first.
 
 ## Exception-Safety Guarantees
@@ -107,6 +108,6 @@ RAII is what makes the basic guarantee cheap: if every resource is owned by an o
 - Is there one error mechanism per layer, matching the project's policy (exceptions on/off, existing result type)?
 - Any `catch (...)` that does not rethrow or terminate? Any catch by value? Any `throw e;`?
 - Any ignored return value of a fallible function? Are result types `[[nodiscard]]`?
-- Any `bool`/`-1`/`nullptr` return carrying more than one failure reason?
+- Any `bool`/`-1`/`nullptr` return carrying more than one failure reason? Any `expected<T*, E>` that can succeed with `nullptr`? Any string-literal error payload?
 - Can any destructor, deleter, or move throw? Is `noexcept` placed on anything that can throw?
 - Does each mutating operation meet at least the basic guarantee? Where strong is claimed, is it delivered?

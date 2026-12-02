@@ -29,6 +29,8 @@ UB is not "implementation-specific behavior". The optimizer assumes it never hap
 | C-style `(T)x` / functional `T(x)` for non-class `T` | **never** -- it silently picks `reinterpret_cast` or `const_cast` when `static_cast` fails |
 
 - Type punning through `reinterpret_cast` or unions violates strict aliasing. Use `std::bit_cast` (C++20) or `std::memcpy`. Accessing bytes via `char`/`unsigned char`/`std::byte` pointers is the exception.
+- `std::bit_cast` between same-width integers adds nothing: since C++20, converting an unsigned value to a signed type is defined modulo 2^N, so `static_cast` gives the same result. Doing arithmetic in unsigned and casting back avoids signed-overflow UB but still yields a wrapped, wrong value. Decide whether overflow is impossible (prove the bound, write plain arithmetic) or possible (check it and report an error).
+- Functional casts `T(x)` for scalar `T` (`std::uint32_t(x)`) are C-style casts in disguise and are missed by `-Wold-style-cast`; `google-readability-casting` catches them ([tooling-testing.md](tooling-testing.md)).
 - `std::launder`, placement new, and manual lifetime (`std::start_lifetime_as`, C++23) belong only in allocator/container internals.
 
 ## Integers

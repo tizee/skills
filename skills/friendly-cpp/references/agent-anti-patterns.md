@@ -36,6 +36,7 @@ Each entry: **pattern -> why it hurts -> fix -> where to read more**. Severity u
 | B4 | Fallback defaults on failure (`catch -> return {}`, `value_or(0)` on config) | silently wrong behavior | fail loudly unless the default is genuinely correct and commented | P1 |
 | B5 | `throw std::string(...)` / catch by value | slicing, uncatchable by `std::exception` handlers | throw `std::exception`-derived by value, catch by `const&` | P2 |
 | B6 | `noexcept` sprinkled on allocating functions | exception becomes `std::terminate` | `noexcept` only where no-throw is guaranteed | P2 |
+| B7 | `std::expected<T*, E>` whose success value can be `nullptr`; error payload is a string literal (`Err{"not_found"}`) | three states (error / null / value) look like two, so callers forget the null; string tags are untyped, untestable for exhaustiveness, and typos compile | make "absent" an explicit success type (`expected<optional<...>, E>`) or an error value; use an `enum class` error ([error-handling.md](error-handling.md)) | P2 |
 
 ## Class and API Design
 
@@ -63,6 +64,7 @@ Each entry: **pattern -> why it hurts -> fix -> where to read more**. Severity u
 | D7 | `std::endl` in loops, pass-by-value of large objects, `std::move` on `const` or on return locals | hidden flush / copies / pessimized RVO | `'\n'`, `const&`, plain `return local;` | P3 |
 | D8 | `volatile` or plain `bool` for thread signaling | data race = UB | `std::atomic<bool>`, `std::stop_token` | P0 |
 | D9 | `auto` for everything, including numeric results and proxies | hidden copies, wrong signedness, dangling proxies | explicit types where they matter | P3 |
+| D10 | Modern-feature cosplay: `std::bit_cast`, ranges pipelines, `expected`, concepts, `mmap`/SIMD/"zero-copy" used where they add no semantics -- e.g. `bit_cast<int>(uint32_t(a) + uint32_t(b))` to sidestep signed overflow | looks rigorous, hides the real question (can this overflow, and what should happen?); wraps silently into a wrong value; reviewers trust newer syntax more than they should | write the plain form when values are bounded; check and report when they are not; every non-obvious feature names the problem it solves ([types-ub.md](types-ub.md)) | P2 if it hides a wrong result, else P3 |
 
 ## Headers and Build
 
@@ -74,10 +76,12 @@ Each entry: **pattern -> why it hurts -> fix -> where to read more**. Severity u
 | E4 | No warnings, or warnings silenced with casts/pragmas | the compiler's free checks thrown away | warning set + `-Werror` in CI | P2 |
 | E5 | No sanitizer or clang-tidy configuration at all | lifetime bugs found in production | ASan+UBSan CI, `.clang-tidy` ([tooling-testing.md](tooling-testing.md)) | P2 |
 | E6 | Tests only for happy paths; `sleep` in concurrency tests | error paths untested; flaky tests | test each error value; deterministic sync | P2 |
+| E7 | No `.clang-format`, CRLF/LF mix, reformat mixed into behavior changes, editor without `compile_commands.json` (red squiggles on valid C++23 everyone ignores) | style debates in review, real diffs hidden, real errors ignored | checked-in `.clang-format` enforced in CI, `.gitattributes`, `clangd --check` clean ([format-style.md](format-style.md)) | P3 (P2 if it hides diffs) |
 
 ## Process Smells in Agent Output
 
 - **Fixing symptoms**: adding `if (ptr)` null checks or `shared_ptr` to silence a crash instead of fixing who owns the object. Ask what lifetime bug the null check is hiding.
+- **Modern syntax as a quality proxy**: judging code by how new its features are. Newer syntax is not evidence of correctness; ask what each feature protects against, then check that it actually does.
 - **Silencing tools**: `// NOLINT`, `#pragma warning(disable...)`, `-Wno-*`, `(void)` casts added without a reason. Each needs a justification comment or removal.
 - **Scope creep**: reformatting or renaming unrelated files alongside a fix. Findings in review should separate the fix from incidental churn.
 - **Duplicate utilities**: a second logger, a second string-split helper, a second `Result` type next to the project's existing one. Search before adding.

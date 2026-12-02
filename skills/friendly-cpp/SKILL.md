@@ -43,6 +43,7 @@ The ordering matters because C++'s failure mode is not a slow program: it is a p
 4. Run the high-signal grep list in [references/review-checklist.md](references/review-checklist.md) to find lifetime boundaries quickly; read every hit in context.
 5. Report findings using the severity scale and output format in the checklist, each with a `file:line` anchor, the failure mechanism, and a concrete fix.
 6. If the build and tests can run, run them under ASan+UBSan and clang-tidy ([references/tooling-testing.md](references/tooling-testing.md)). If they cannot, say which command did not run.
+7. Check the style harness: `.clang-format` and `.clang-tidy` tiers enforced in CI, line endings pinned, `clangd --check` clean ([references/format-style.md](references/format-style.md)). Missing harness is a finding; recommend tier 2 for new directories and diff-only checks for legacy code, not a repo-wide rewrite.
 
 ### Write / refactor mode
 
@@ -67,7 +68,8 @@ The ordering matters because C++'s failure mode is not a slow program: it is a p
 | Types, Casts & UB | Initialization, narrowing, casts, integer pitfalls, `auto`, `constexpr`, common UB | [references/types-ub.md](references/types-ub.md) |
 | Generic Code & STL | Algorithms over raw loops, concepts over SFINAE, templates only when they pay | [references/generic-stl.md](references/generic-stl.md) |
 | Headers & Build | Header hygiene, ODR, include discipline, target-based CMake, warning flags | [references/headers-build.md](references/headers-build.md) |
-| Tooling & Testing | ASan/UBSan/TSan/MSan, Valgrind, clang-tidy, Static Analyzer, Lifetime Safety, CI tiers, leak vs retention | [references/tooling-testing.md](references/tooling-testing.md) |
+| Tooling & Testing | ASan/UBSan/TSan/MSan, Valgrind, two-tier clang-tidy, progressive adoption, Static Analyzer, Lifetime Safety, CI tiers, leak vs retention | [references/tooling-testing.md](references/tooling-testing.md) |
+| Format & Editor | `.clang-format` baseline, line endings, reformat adoption and blame-ignore, CI/pre-commit commands, clangd compilation database | [references/format-style.md](references/format-style.md) |
 | Agent Anti-Patterns | Catalog of what unconstrained agents typically write, why it is wrong, and the fix | [references/agent-anti-patterns.md](references/agent-anti-patterns.md) |
 | Review | Severity scale, blocking gates, grep list, output format, legacy migration order | [references/review-checklist.md](references/review-checklist.md) |
 

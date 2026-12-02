@@ -72,8 +72,8 @@ Anti-patterns agents commonly write:
 
 ## Formatting and Naming
 
-- Enforce formatting with a checked-in `.clang-format`; do not hand-review whitespace.
-- Naming: follow the project. If none exists, pick one convention (e.g. `snake_case` functions/variables, `PascalCase` types, `kConstant` or `UPPER_CASE` constants, trailing `_` for members) and apply it everywhere. Mixed conventions in one codebase are a finding.
+- Enforce formatting with a checked-in `.clang-format`; do not hand-review whitespace. Baseline config, line endings, CI commands, and adoption: [format-style.md](format-style.md).
+- Naming: follow the project. If none exists, pick one convention (e.g. `snake_case` functions/variables, `PascalCase` types, `kConstant` or `UPPER_CASE` constants, trailing `_` for members) and apply it everywhere. Mixed conventions in one codebase are a finding. Enforce it with `readability-identifier-naming` ([tooling-testing.md](tooling-testing.md)).
 - No leading underscore + capital or double underscore in identifiers -- reserved.
 
 ## Review Questions

@@ -99,6 +99,7 @@ Group by severity, P0 first. End with: commands run (build, tests, sanitizers, c
 - Any `auto` hiding a copy, a proxy, or signedness that matters?
 - Any hand-written container/algorithm/string utility the standard library provides? Any duplicate of an existing project utility?
 - Any template with one instantiation, unconstrained templates, or SFINAE/CRTP without a reason?
+- Any modern feature (`bit_cast`, ranges, `expected`, SIMD, `mmap`) that adds no semantics or hides an overflow/absent case?
 - Any macro that could be `constexpr`/`inline`/`using`?
 
 ## Headers and Build
@@ -111,7 +112,8 @@ Group by severity, P0 first. End with: commands run (build, tests, sanitizers, c
 ## Tests and Tooling
 
 - ASan+UBSan on unit and integration tests? TSan for concurrent code? Fuzz targets for parsers of external input?
-- `.clang-tidy` with ownership/bugprone checks, clean on changed files?
+- Root `.clang-tidy` with ownership/bugprone checks, clean on changed files? Tier-2 (readability/modernize) config in new directories; legacy code checked on changed lines?
+- `.clang-format` enforced in CI with a pinned version? `.gitattributes` pins line endings? `clangd --check` parses with 0 errors?
 - Does every error value / exception type have a test that produces it? Boundaries covered?
 - For services: is retention observable (heap growth, live-object counts), not just leaks?
 
