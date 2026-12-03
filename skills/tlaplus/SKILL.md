@@ -1,11 +1,11 @@
 ---
 name: tlaplus
-description: Model-check concurrent, stateful, and failure-prone designs with TLA+ and TLC. Use whenever the user mentions TLA+, TLC, formal verification, model checking, invariants, liveness, race conditions, distributed protocols, retries, timeouts, queues, idempotency, or cross-device sync, or asks to prove that a design cannot lose, duplicate, or reorder messages. Also use to review whether an existing spec still matches the code, to audit what a passing model really assumes, or to set up trace validation between a spec and the implementation. Also use proactively when changing code that coordinates concurrent workers, background jobs, caches, leases, or multi-step workflows, even if the user does not ask for a spec -- a small TLA+ model often finds the bug faster than another round of tests. Do not use for pure algorithm proofs (use Lean) or simple sequential code.
+description: Model-check concurrent, stateful, and failure-prone designs with TLA+ (TLC and GPU/multi-core CPU warpspec). Use whenever the user mentions TLA+, TLC, warpspec, formal verification, model checking, invariants, liveness, race conditions, distributed protocols, retries, timeouts, queues, idempotency, or cross-device sync, or asks to prove that a design cannot lose, duplicate, or reorder messages. Also use to review whether an existing spec still matches the code, to audit what a passing model really assumes, or to set up trace validation between a spec and the implementation. Also use proactively when changing code that coordinates concurrent workers, background jobs, caches, leases, or multi-step workflows, even if the user does not ask for a spec -- a small TLA+ model often finds the bug faster than another round of tests. Do not use for pure algorithm proofs (use Lean) or simple sequential code.
 ---
 
 # TLA+ model checking
 
-Use TLA+ to find design bugs that tests miss: races, lost or duplicated messages, stale leases, non-idempotent retries, and deadlocks. TLC explores the interleavings of a small model exhaustively (or samples them in simulation) and returns a concrete trace when a property fails.
+Use TLA+ to find design bugs that tests miss: races, lost or duplicated messages, stale leases, non-idempotent retries, and deadlocks. The checker (TLC or `warpspec`) explores the interleavings of a small model exhaustively (or samples them in simulation) and returns a concrete trace when a property fails.
 
 The deliverable is not a pretty spec. It is a runnable model, the properties you checked, and either a counterexample trace or a bounded pass with its assumptions stated.
 
@@ -72,36 +72,48 @@ Atomicity is a modeling decision. If you merge "claim" and "remove from queue" i
 
 Prefer properties that a reviewer can read without knowing the actions. Avoid properties that merely restate the next-state relation.
 
-### Step 3: Run TLC
+### Step 3: Run the model checker
 
-Run the bundled script from this skill. It downloads `tla2tools.jar` into the user cache on first use and keeps TLC metadata out of the repository.
+Use **two complementary engines**: `warpspec` (early-alpha compiled Rust / GPU checker, 10x-4,000x faster on large models, native `--json`) and **TLC** (`scripts/tlc`, the reference Java oracle).
+
+| Situation | Engine |
+| --- | --- |
+| `warpspec` installed, finite-state safety or liveness check | `warpspec check Spec.tla --json` (uses Metal on macOS 15+ or CUDA for safety; falls back to all CPU cores for liveness) |
+| `warpspec` not installed, refuses a construct (exit `1`), reports non-empty `unchecked_assumptions`, or early-alpha sanity check | `bash scripts/tlc Spec.tla` |
+| Trace validation (`SpecTrace.tla`) | Always `bash scripts/tlc-trace` (requires TLC `TLCGet`/`TLCSet`/`PrintT`) |
+
+Fast path with `warpspec` (read `references/warpspec.md` for install, Metal/CUDA details, scaling flags, and JSON fields):
+
+```bash
+warpspec check specs/notifications/Notify.tla --json
+warpspec check --skip-liveness specs/notifications/Notify.tla --json   # safety-only on GPU
+warpspec check --cpu specs/notifications/Notify.tla --json             # force multi-core CPU
+```
+
+Reference path with TLC (downloads `tla2tools.jar` into the user cache on first use and keeps metadata out of the repository; use the absolute path to `scripts/tlc` if your working directory is not the skill directory):
 
 ```bash
 bash scripts/tlc specs/notifications/Notify.tla
 bash scripts/tlc --workers 1 specs/notifications/Notify.tla specs/notifications/Notify.cfg
-```
-
-If your working directory is not the skill directory (the directory that contains this `SKILL.md`), use the absolute path to `scripts/tlc`.
-
-Useful options:
-
-```bash
 bash scripts/tlc --workers auto spec.tla          # larger models, less deterministic traces
 bash scripts/tlc --simulate --depth 100 --timeout 60 spec.tla # random traces, stop on timeout
 bash scripts/tlc --timeout 120 spec.tla          # requires the timeout command
 ```
 
-Exit codes:
+Exit codes (shared between TLC 1.8.0 and `warpspec`):
 
 | Code | Meaning | Next move |
 | --- | --- | --- |
-| 0 | No error found in the explored state space | Validate the spec, then map back to code |
+| 0 | No error found in the explored state space | If using `warpspec`, confirm `unchecked_assumptions` is empty (else check with TLC); validate the spec |
 | 10 | An `ASSUME` is false | Fix the constants or the assumption |
 | 11 | Deadlock | Decide whether the terminal state is legal; if not, fix the model or code |
 | 12 | Safety invariant violated | Read the trace; this is the usual deliverable |
-| 13 | Temporal property violated | Read the trace; check fairness and the liveness property |
-| 150/151/255 | Parse, semantic, or config error | Read the first error; check the module name, config name, and constants |
-| other | TLC error | Read the first `Error:` line; the exit code alone is not enough |
+| 13 | Temporal property violated | Read the trace / `lasso_trace`; check fairness and the liveness property |
+| 75 | `warpspec` encoding overflow / action eval error | Bound the variable in `TypeOK`/`CONSTRAINT`, raise `--int-bits`, or verify with TLC |
+| 76 | `warpspec` invariant evaluation error | Read the trace and `error.hint` (failed `Assert`, out-of-domain read) |
+| 1 | `warpspec` tool, capacity, or generation refusal | Check `error.kind`: raise `--slots`/`--compact` for capacity, or fall back to `scripts/tlc` for `generation` |
+| 150/151/255 | TLC parse, semantic, or config error | Read the first error; check the module name, config name, and constants |
+| other | Checker error | Read the first `Error:` line or JSON `error`; the exit code alone is not enough |
 
 ### Step 4: Read the counterexample
 
@@ -184,7 +196,7 @@ The README must state:
 
 Run the spec in CI with small constants. A spec that is not executed is documentation, and documentation rots. If the full state space is too large, add a state `CONSTRAINT` to the `.cfg` and state the bound; run the deeper search locally.
 
-Keep the spec runnable without the agent's local skill directory. Commit the raw `java -cp tla2tools.jar tlc2.TLC ...` command in the README or a Makefile target, so a reviewer can rerun it. The skill runner is a convenience, not a repository dependency.
+Keep the spec runnable without the agent's local skill directory. Commit the raw `java -cp tla2tools.jar tlc2.TLC ...` command in the README or a Makefile target as the portable CI baseline, and optionally include `warpspec check ...` for fast local or larger-bound runs. The skill runner is a convenience, not a repository dependency.
 
 ## Reading a trace: queue example
 
@@ -204,13 +216,13 @@ This is the shape of a useful result: a short trace, a named interleaving, and a
 
 ## Modeling rules
 
-- **Bound everything.** Use `0..N`, not `Nat`. TLC cannot enumerate an infinite set.
+- **Bound everything.** Use `0..N`, not `Nat`. For `s \in Seq(S)`, add an explicit `Len(s) <= k` bound in `TypeOK` or an invariant so both TLC and `warpspec` (including Metal's 64-bit word limit) can pack the state.
 - **Abstract payloads.** Model a message as an id or a small record. Do not model JSON, strings, or timestamps unless the property depends on them.
 - **Prefer sets and functions.** `[Node -> State]` is clearer than parallel variables, and `EXCEPT` keeps updates local.
 - **Use symmetry for interchangeable nodes.** `SYMMETRY Symmetry` with a permutation set cuts the state space. Only use it when the nodes are truly symmetric.
 - **Keep fairness narrow.** `WF_vars(Next)` is a blunt instrument. Prefer fairness on the actions that must progress.
 - **Use `ASSUME` for constants.** Encode "at least one worker" or "quorum is a majority" as an assumption, not a comment.
-- **Add `TypeOK`.** It catches many modeling errors before a property fails for the wrong reason.
+- **Add `TypeOK`.** Write explicit `v \in S` conjuncts for every variable; it catches modeling errors early and lets `warpspec` derive compact bit-packed layouts.
 - **Name actions after code.** A trace is easier to map back when `Claim` and `Complete` match the function names.
 
 ## Verification discipline
@@ -245,5 +257,6 @@ Read `references/triage.md` for the full decision table. Do not use TLA+ to prov
 | `references/pitfalls.md` | A run is slow, green but suspicious, or the trace is hard to interpret |
 | `references/triage.md` | You are unsure whether TLA+, Lean, tests, or runtime checks fit |
 | `references/conformance.md` | You need to connect a spec to running code, set up trace validation, or review whether an existing spec still matches the code |
+| `references/warpspec.md` | You want faster CPU/Metal/CUDA model checking with `warpspec`, `--json` output, scaling flags, or fallback rules to TLC |
 
 Templates live in `templates/`. Copy `templates/Spec.tla` and `templates/Spec.cfg` to start a new spec, then replace the example actions. Copy `templates/SpecTrace.tla` and `templates/SpecTrace.cfg` for trace validation. Copy `templates/README.md` for the spec report.

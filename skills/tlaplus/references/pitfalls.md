@@ -67,8 +67,11 @@ you trust a green run or explain a red one.
   config. `-depth` is only for simulation and will not bound an exhaustive
   search.
 - **Wrong tool for the size.** `--simulate --depth N` is random simulation, not
-  a bounded proof. It runs until timeout or coverage. Use it to hunt shallow
-  traces, then shrink the model for an exhaustive check with a `CONSTRAINT`.
+  a bounded proof. It runs until timeout or coverage. Before giving up on
+  exhaustive search, try `warpspec check` (multi-core CPU or Metal/CUDA GPU,
+  plus `--compact`, `--spill`, or `--dfid N` for bounded depth-first search).
+  Use simulation only to hunt shallow traces in models too large to search
+  exhaustively, then shrink the model with a `CONSTRAINT`.
 
 ## Spec drift
 
@@ -112,7 +115,24 @@ you trust a green run or explain a red one.
 - TLC metadata (`states/`) can pollute the spec directory. Use `-metadir` or
   the bundled runner.
 - A Java heap error on a large model is a signal to shrink the model, not only
-  to raise `-Xmx`.
+  to raise `-Xmx` (or move the exhaustive search to `warpspec`).
+
+## warpspec quirks (early alpha)
+
+- **GPU is safety-only.** Liveness (`PROPERTIES` with `WF`/`SF`), `--compact`,
+  `--spill`, `--dfid`, `--continue`, and `--simulate` run on CPU. Pass
+  `--skip-liveness` to check a liveness spec's safety invariants on GPU.
+- **Liveness under `SYMMETRY` is refused.** Remove `SYMMETRY` on the liveness
+  config, or check safety with `SYMMETRY` and `--skip-liveness`.
+- **Exit 75 (`encoding_overflow`).** A counter or sequence exceeded its packed
+  bit width. Bound it in `TypeOK`/`CONSTRAINT`, raise `--int-bits N` (1-32), or
+  cross-check with TLC.
+- **`CONSTRAINT` pruning order differs from TLC.** `warpspec` prunes
+  `CONSTRAINT`/`ACTION_CONSTRAINT`-rejected successors before checking
+  invariants; TLC checks invariants on them before pruning.
+- **Non-empty `unchecked_assumptions` or `generation` refusal (exit 1).** Fall
+  back to `scripts/tlc` rather than contorting a clear spec. See
+  `references/warpspec.md`.
 
 ## Debugging a spec
 

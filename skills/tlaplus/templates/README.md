@@ -43,15 +43,19 @@ Residual risk. Missing evidence is residual risk.
 ## Run
 
 ```bash
-# With a local tla2tools.jar
+# With warpspec (fast CPU / Metal / CUDA checker, if installed)
+warpspec check <Feature>.tla --json
+
+# Portable CI baseline with a local tla2tools.jar
 java -cp tla2tools.jar tlc2.TLC -config <Feature>.cfg <Feature>.tla
 
-# Or with the agent's TLA+ skill runner
+# Or with the agent's TLA+ skill TLC runner
 bash <skill-dir>/scripts/tlc <Feature>.tla
 ```
 
 ## Results
 
+- Checker engine and backend (for example: `warpspec` Metal/CPU, or `TLC` 1.8.0).
 - Pass or counterexample.
 - States generated, distinct states, search depth.
 - The shortest trace, if a property failed.
